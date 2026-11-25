@@ -1,0 +1,30 @@
+Root
+  View
+    VStack
+      Button "Toggle"
+      Button "Next"
+      Text "always"
+      Text "chain 1"
+      Text "one"
+      Text "arm one"
+Root
+  View
+    VStack
+      Button "Toggle"
+      Button "Next"
+      Text "always"
+      Text "shown"
+      Text "only"
+      Text "chain 2"
+      Text "two"
+      Text "arm other"
+Root
+  View
+    VStack
+      Button "Toggle"
+      Button "Next"
+      Text "always"
+      Text "shown"
+      Text "only"
+      Text "chain 3"
+      Text "arm other"

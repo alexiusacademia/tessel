@@ -1,0 +1,54 @@
+Root
+  View
+    VStack
+      Picker radio
+        Text "None"
+        Text "apple"
+        Text "plum"
+      Picker
+        Text "no fruit"
+        Text "Apple"
+        Text "Plum"
+      Picker menu
+        Text "nothing"
+        Text "APPLE"
+        Text "PLUM"
+      Text "radio plum"
+      Text "segments apple"
+      Text "menu plum"
+Root
+  View
+    VStack
+      Picker radio
+        Text "None"
+        Text "apple"
+        Text "plum"
+      Picker
+        Text "no fruit"
+        Text "Apple"
+        Text "Plum"
+      Picker menu
+        Text "nothing"
+        Text "APPLE"
+        Text "PLUM"
+      Text "radio apple"
+      Text "segments none"
+      Text "menu apple"
+Root
+  View
+    VStack
+      Picker radio
+        Text "None"
+        Text "apple"
+        Text "plum"
+      Picker
+        Text "no fruit"
+        Text "Apple"
+        Text "Plum"
+      Picker menu
+        Text "nothing"
+        Text "APPLE"
+        Text "PLUM"
+      Text "radio none"
+      Text "segments none"
+      Text "menu none"

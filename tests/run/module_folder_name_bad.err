@@ -1,0 +1,9 @@
+error: the folder name `my-lib` can't be used as a module name
+ --> tests/run/module_folder_name_bad/other.tsl:1:1
+  |
+1 | import "my-lib"
+  | ^^^^^^^^^^^^^^^
+  |
+  = help: module names are written in code: give it one with `as`, like `import "my-lib" as myLib`, or rename the folder
+
+1 error found

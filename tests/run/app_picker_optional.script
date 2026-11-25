@@ -1,0 +1,14 @@
+click "plum"
+click "Apple"
+click "nothing"
+click "PLUM"
+tree
+click "apple"
+click "no fruit"
+click "PLUM"
+click "APPLE"
+tree
+click "None"
+click "APPLE"
+click "nothing"
+tree

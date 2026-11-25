@@ -1,0 +1,9 @@
+// A folder whose name isn't a name (`my-lib`) can be imported with `as`,
+// which gives it one (issue #89).
+import "my-lib" as mylib
+
+fn main() {
+    print(mylib.hi())
+    let p = mylib.P(x: 2)
+    print(p.x)
+}

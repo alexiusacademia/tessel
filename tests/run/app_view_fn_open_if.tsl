@@ -1,0 +1,46 @@
+// A function returning `View` can end with an `if` without `else`, as a
+// view's body can: it shows its views or nothing (issue #91). Also as the
+// function's only line, after `else if`, and inside a `match` arm.
+
+fn row(_ show: Bool) -> View {
+    Text("always")
+    if show {
+        Text("shown")
+    }
+}
+
+fn only(_ show: Bool) -> View {
+    if show {
+        Text("only")
+    }
+}
+
+fn chain(_ n: Int) -> View {
+    Text("chain {n}")
+    if n == 1 {
+        Text("one")
+    } else if n == 2 {
+        Text("two")
+    }
+}
+
+fn arm(_ n: Int) -> View {
+    match n {
+        1 -> if n > 0 { Text("arm one") }
+        _ -> Text("arm other")
+    }
+}
+
+app OpenIf(width: 300, height: 400) {
+    state on = false
+    state n = 1
+
+    VStack {
+        Button("Toggle") { on = !on }
+        Button("Next") { n += 1 }
+        row(on)
+        only(on)
+        chain(n)
+        arm(n)
+    }
+}

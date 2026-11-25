@@ -1,0 +1,37 @@
+// A Picker whose selection is an optional, with a `.tag(nil)` option:
+// each option sets its own value, in every style (issue #90). The tags of
+// the cases were made as `Fruit`, not `Fruit?`, so they didn't compare with
+// the selection and `nil` shifted them by one.
+
+enum Fruit { apple, plum }
+
+app PickOptional(width: 400, height: 300) {
+    state radio: Fruit? = nil
+    state segments: Fruit? = Fruit.plum
+    state menu: Fruit? = nil
+
+    VStack {
+        Picker(selection: radio, style: .radio) {
+            Text("None").tag(nil)
+            Text("apple").tag(Fruit.apple)
+            Text("plum").tag(Fruit.plum)
+        }
+        Picker(selection: segments, style: .segmented) {
+            Text("no fruit").tag(nil)
+            Text("Apple").tag(Fruit.apple)
+            Text("Plum").tag(Fruit.plum)
+        }
+        Picker(selection: menu, style: .menu) {
+            Text("nothing").tag(nil)
+            Text("APPLE").tag(Fruit.apple)
+            Text("PLUM").tag(Fruit.plum)
+        }
+        Text("radio {show(radio)}")
+        Text("segments {show(segments)}")
+        Text("menu {show(menu)}")
+    }
+
+    fn show(_ f: Fruit?) -> String {
+        if let f = f { "{f}" } else { "none" }
+    }
+}

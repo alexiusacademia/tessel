@@ -1532,8 +1532,9 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             }
             "tag" => {
                 let x = &args[0].value;
-                let t = self.ty(x);
-                let v = self.expr(x).unwrap();
+                // (As the selection's type: see `tag_types`.)
+                let t = self.checked.tag_types.get(&x.id).cloned().unwrap_or_else(|| self.ty(x));
+                let v = self.expr_as(x, &t).unwrap();
                 let p = self.spill(&t, v);
                 let info = self.type_info(&t);
                 self.call_rt("tsl_ui_tag", &[p.into(), info.into()]);

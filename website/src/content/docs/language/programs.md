@@ -449,6 +449,10 @@ fn main() {
 }
 ```
 
+So the folder's name must be a name, like `textkit` or `textKit`. A folder
+with another name, like `text-kit`, can still be imported with `as`, which
+gives it one: `import "../shared/text-kit" as textkit`.
+
 This way several programs can use one copy of the code. To share a module
 with anyone, publish it as a [library](/guides/libraries/): then a
 program uses it with `tessel add textkit` and `import textkit`.

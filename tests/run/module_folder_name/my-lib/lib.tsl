@@ -1,0 +1,5 @@
+public fn hi() -> String { "hi" }
+
+public struct P {
+    x: Int = 1
+}

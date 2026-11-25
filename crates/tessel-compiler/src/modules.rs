@@ -233,6 +233,12 @@ impl Loader<'_> {
             return None;
         };
         if let Some(&m) = self.by_dir.get(&canon) {
+            // (Loaded already, perhaps with `as` in another file.)
+            let name = self.modules[m].name.clone();
+            if imp.alias.is_none() && !is_name(&name) {
+                self.bad_module_name(imp, &name);
+                return None;
+            }
             return Some(m);
         }
         if self.root_dirs.contains(&canon) {
@@ -244,15 +250,10 @@ impl Loader<'_> {
         } else {
             imp.path.clone()
         };
-        if !is_name(&name) {
-            let fixed: String = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).enumerate()
-                .map(|(i, w)| if i == 0 { w.to_string() } else { w[..1].to_uppercase() + &w[1..] })
-                .collect();
-            self.error(
-                imp.span,
-                format!("the folder name `{name}` can't be used as a module name"),
-                format!("module names are written in code, so the folder's name must be a name, like `{fixed}`"),
-            );
+        // With `as`, the code uses that name instead of the folder's, so
+        // the folder can have any name (`import "../my-lib" as mylib`).
+        if imp.alias.is_none() && !is_name(&name) {
+            self.bad_module_name(imp, &name);
             return None;
         }
         if self.modules.iter().any(|m| m.name == name) {
@@ -288,6 +289,18 @@ impl Loader<'_> {
             files.push((id, parsed, Some(m)));
         }
         Some(m)
+    }
+
+    /// A folder whose name isn't a name, imported without `as`.
+    fn bad_module_name(&mut self, imp: &Import, name: &str) {
+        let fixed: String = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).enumerate()
+            .map(|(i, w)| if i == 0 { w.to_string() } else { w[..1].to_uppercase() + &w[1..] })
+            .collect();
+        self.error(
+            imp.span,
+            format!("the folder name `{name}` can't be used as a module name"),
+            format!("module names are written in code: give it one with `as`, like `import \"{}\" as {fixed}`, or rename the folder", imp.path),
+        );
     }
 }
 

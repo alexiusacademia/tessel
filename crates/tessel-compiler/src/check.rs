@@ -35,6 +35,10 @@ pub struct Checked {
     /// Arguments given to `bind` parameters: the caller's variable they
     /// name is shared with the callee (so it lives in a box).
     pub bind_args: HashSet<ExprId>,
+    /// The value of each `.tag(…)`, with the type of the selection it
+    /// stands for: `.tag(Fruit.apple)` for a `Fruit?` is made a `Fruit?`,
+    /// so that it compares with `.tag(nil)` and the selection (issue #90).
+    pub tag_types: HashMap<ExprId, Ty>,
     /// The prelude's `SqlValue` enum: an `Int`, `Float`, `String`, `Bool` or
     /// `Data` (or an optional one) converts to it where it's wanted.
     pub sql_value: Option<usize>,
@@ -316,6 +320,8 @@ fn check(program: &Program, diags: &mut Diagnostics, require_entry: bool, repl: 
         loop_parent: HashMap::new(),
         loop_consts: HashMap::new(),
         view_lists: HashSet::new(),
+        open_view_ifs: HashSet::new(),
+        tag_types: HashMap::new(),
         bind_args: HashSet::new(),
         sql_value: None,
         view_fns: HashMap::new(),
@@ -377,6 +383,7 @@ fn check(program: &Program, diags: &mut Diagnostics, require_entry: bool, repl: 
         loop_writes: c.loop_writes,
         view_lists: c.view_lists,
         bind_args: c.bind_args,
+        tag_types: c.tag_types,
         sql_value: c.sql_value,
         views: program
             .items
@@ -554,6 +561,11 @@ struct Checker<'a> {
     /// parameter, with why the list can't change: so changing one says so.
     loop_consts: HashMap<Span, (String, Span, &'static str)>,
     view_lists: HashSet<Span>,
+    tag_types: HashMap<ExprId, Ty>,
+    /// The `if`s without `else` (by their `then` block's span) that end a
+    /// function returning `View`: they show their views or nothing, as in
+    /// a view's body, and make the function list its views.
+    open_view_ifs: HashSet<Span>,
     bind_args: HashSet<ExprId>,
     sql_value: Option<usize>,
     view_fns: HashMap<(String, String), FnSig>,
@@ -1632,6 +1644,9 @@ impl Checker<'_> {
             (true, Some(Ty::Fn(ps, _))) => ps.first().cloned().unwrap_or(Ty::Void),
             _ => sig.ret.clone(),
         };
+        if ret == Ty::View && !f.is_async {
+            open_ifs_at_end(&f.body, &mut self.open_view_ifs);
+        }
         self.with_scope(|c| {
             for (p, ps) in f.params.iter().zip(&sig.params) {
                 if let Some(default) = &p.default {
@@ -1674,7 +1689,9 @@ impl Checker<'_> {
                     || match otherwise {
                         Some(Else::Block(b)) => self.drops_views(b, tail),
                         Some(Else::If(x)) => self.expr_drops_views(x, tail),
-                        None => false,
+                        // (One that ends the function shows nothing when its
+                        // condition is false, so the function lists views.)
+                        None => tail && self.open_view_ifs.contains(&then.span),
                     }
             }
             ExprKind::Match { arms, .. } => arms.iter().any(|a| self.expr_drops_views(&a.body, tail)),
@@ -3251,6 +3268,7 @@ impl Checker<'_> {
             Some(Else::If(e)) => {
                 self.expr(e, Some(&t));
             }
+            None if t == Ty::View && self.open_view_ifs.contains(&then.span) => {}
             None if t != Ty::Void && !t.has_error() => {
                 let what = self.a(&t);
                 let span = then.span;
@@ -4818,6 +4836,7 @@ impl Checker<'_> {
                 match self.tag_ty.clone() {
                     Some(t) => {
                         self.expect(value, &t);
+                        self.tag_types.insert(value.id, t);
                     }
                     None => {
                         self.expr(value, None);
@@ -6729,3 +6748,33 @@ fn no_effect(e: &Expr) -> bool {
 
 #[path = "check_gpu.rs"]
 mod gpu;
+
+/// The `if`s without `else` that end block `b` (or end a branch that ends
+/// it), by their `then` block's span.
+fn open_ifs_at_end(b: &Block, out: &mut HashSet<Span>) {
+    if let Some(Stmt::Expr(e)) = b.stmts.last() {
+        open_ifs_in_tail(e, out);
+    }
+}
+
+fn open_ifs_in_tail(e: &Expr, out: &mut HashSet<Span>) {
+    match &e.kind {
+        ExprKind::If { then, otherwise, .. } => {
+            open_ifs_at_end(then, out);
+            match otherwise {
+                None => {
+                    out.insert(then.span);
+                }
+                Some(Else::Block(b)) => open_ifs_at_end(b, out),
+                Some(Else::If(x)) => open_ifs_in_tail(x, out),
+            }
+        }
+        ExprKind::Match { arms, .. } => {
+            for a in arms {
+                open_ifs_in_tail(&a.body, out);
+            }
+        }
+        ExprKind::Block(b) => open_ifs_at_end(b, out),
+        _ => {}
+    }
+}

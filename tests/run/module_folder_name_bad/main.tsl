@@ -1,0 +1,7 @@
+// Without `as`, a folder whose name isn't a name can't be imported, even
+// when another file imports it with `as` (issue #89).
+import "my-lib" as mylib
+
+fn main() {
+    print(mylib.hi())
+}
