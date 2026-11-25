@@ -34,7 +34,7 @@ jobs:
       # The Netlify project `tessel-lang` (not a secret).
       NETLIFY_SITE_ID: 88564491-56d9-49ef-8003-231f68c9c452
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install
         run: npm ci

@@ -26,7 +26,7 @@ jobs:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -39,7 +39,7 @@ jobs:
       - name: Cache LLVM (Windows)
         if: runner.os == 'Windows'
         id: llvm-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: C:\llvm
           key: llvm-${{ env.LLVM_VERSION }}-x86_64-pc-windows-msvc
@@ -130,7 +130,7 @@ jobs:
           EXE: ${{ runner.os == 'Windows' && '.exe' || '' }}
 
       - name: Upload the examples
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         # (A full artifact store shouldn't fail the tests.)
         continue-on-error: true
         with:
@@ -167,13 +167,13 @@ jobs:
             mesa-dri-drivers mesa-libEGL mesa-libgbm vulkan-loader
           echo "/opt/rh/gcc-toolset-13/root/usr/bin" >> "$GITHUB_PATH"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
 
       - name: Cache LLVM
         id: llvm-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /opt/llvm
           key: llvm-${{ env.LLVM_VERSION }}-linux-${{ matrix.arch }}-polly

@@ -56,7 +56,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Version
         shell: bash
@@ -80,7 +80,7 @@ jobs:
       # LLVM (the parts the build needs) and zstd stay in the cache between runs.
       - name: Cache LLVM (macOS)
         if: runner.os == 'macOS'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ${{ runner.tool_cache }}/llvm/${{ env.LLVM_VERSION }}
@@ -134,7 +134,7 @@ jobs:
       - name: Cache LLVM (Windows)
         if: runner.os == 'Windows'
         id: llvm-cache-win
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: C:\llvm
           key: llvm-${{ env.LLVM_VERSION }}-x86_64-pc-windows-msvc
@@ -152,7 +152,7 @@ jobs:
       - name: Cache llvm-mingw (Windows)
         if: runner.os == 'Windows'
         id: mingw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: C:\llvm-mingw
           key: llvm-mingw-${{ env.LLVM_MINGW_VERSION }}-ucrt-x86_64
@@ -366,7 +366,7 @@ jobs:
           ls -la ..
 
       # For the publish job (and for looking at a build by hand).
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tessel-${{ matrix.name }}
           path: dist/tessel-*
@@ -390,7 +390,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Version
         run: |
@@ -401,7 +401,7 @@ jobs:
           fi
 
       # LLVM and Cargo's downloads, between runs.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cache
           key: linux-release-${{ matrix.arch }}-llvm-${{ env.LLVM_VERSION }}-${{ hashFiles('Cargo.lock') }}
@@ -414,7 +414,7 @@ jobs:
           # (The containers wrote as root.)
           sudo chown -R "$(id -u)" dist "$RUNNER_TEMP/cache"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tessel-linux-${{ matrix.arch }}
           path: dist/tessel-*
@@ -430,8 +430,8 @@ jobs:
     if: always() && needs.package-linux.result == 'success' && (github.event_name == 'push' || (inputs.windows && inputs.linux))
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: tessel-*
           path: dist
@@ -463,10 +463,10 @@ jobs:
     permissions:
       contents: write # to make the GitHub release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The package jobs' packages, all in dist/.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: tessel-*
           path: dist
