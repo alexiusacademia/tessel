@@ -562,7 +562,7 @@ impl Builtins {
             "onCloseRequest" => vec![P::unlabeled("action", Ty::func(vec![], Ty::Void))],
             "id" | "tag" => vec![P::unlabeled("value", Ty::Any)],
             "shortcut" => vec![P::unlabeled("key", Ty::Str), P::new("action", Ty::func(vec![], Ty::Void))],
-            "onAppear" | "onSubmit" => vec![P::unlabeled("action", Ty::func(vec![], Ty::Void))],
+            "onAppear" | "onDisappear" | "onSubmit" => vec![P::unlabeled("action", Ty::func(vec![], Ty::Void))],
             "tabItem" => vec![P::unlabeled("title", Ty::Str)],
             "autofocus" => vec![],
             "animation" => vec![P::unlabeled("seconds", Ty::Float).default(), P::new("curve", CURVE).default()],
@@ -1457,7 +1457,7 @@ pub fn member_names(recv: &Ty) -> &'static [&'static str] {
         t if *t == SOUND => &["id", "pause", "resume", "stop", "seek", "setVolume", "isPlaying", "position", "duration"],
         Ty::View => &[
             "padding", "font", "color", "background", "border", "frame", "opacity", "hidden", "disabled", "onTap",
-            "id", "tag", "shortcut", "onAppear", "onSubmit", "tabItem", "hoverBackground", "autofocus",
+            "id", "tag", "shortcut", "onAppear", "onDisappear", "onSubmit", "tabItem", "hoverBackground", "autofocus",
             "textAlignment", "animation", "onDrag", "onPointer", "onKey", "onFieldKey", "cursor", "offset", "clipped", "onDrop",
             "tooltip", "accessibilityLabel", "onResize", "onKeyEvent", "draggable", "dropTarget", "contextMenu", "menuBar", "popover", "sheet", "onOpenFile",
             "onCloseRequest", "gridCellColumns", "gridColumnAlignment", "selectable", "lineLimit",

@@ -1,0 +1,47 @@
+// `.onDisappear` runs when a view leaves the UI: an `if` stops showing
+// it, or its `for` item goes (issue #88). It can stop the timer its view
+// started in `.onAppear`, using the view's state, though that state is
+// thrown away. A `for` item's block sees its item as it was, though it's
+// gone from the list. When an `if`'s view gives way to its `else`'s, the
+// one that goes runs first. And the views after an `if` stay the same
+// views when it stops showing its own: they don't disappear and appear.
+
+view Ticker(ticks: bind Int, log: bind String) {
+    state timer = -1
+    Text("ticking")
+        .onAppear {
+            timer = every(seconds: 1.0) { ticks += 1 }
+            log += "start "
+        }
+        .onDisappear {
+            stopTimer(timer)
+            log += "stop "
+        }
+}
+
+app Disappear(width: 300, height: 200) {
+    state on = true
+    state ticks = 0
+    state log = ""
+    state items = ["a", "b", "c"]
+    state swap = false
+    VStack {
+        Button("Toggle") { on = !on }
+        Button("Drop b") { items = items.filter { x in x != "b" } }
+        Button("Swap") { swap = !swap }
+        Text("ticks {ticks}")
+        Text("log {log}")
+        if on {
+            Ticker(ticks: ticks, log: log)
+        }
+        for item in items {
+            Text(item).id(item).onDisappear { log += "gone {item} " }
+        }
+        Text("after").onAppear { log += "+after " }.onDisappear { log += "-after " }
+        if swap {
+            Text("then").onAppear { log += "+then " }.onDisappear { log += "-then " }
+        } else {
+            Text("else").onAppear { log += "+else " }.onDisappear { log += "-else " }
+        }
+    }
+}

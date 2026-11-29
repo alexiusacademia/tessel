@@ -1,0 +1,10 @@
+wait 2.5
+click "Toggle"
+wait 3
+tree
+click "Toggle"
+wait 1.5
+click "Drop b"
+click "Swap"
+click "Swap"
+tree

@@ -520,6 +520,10 @@ struct Gen<'ctx, 'a> {
     /// The loops over a list in place being emitted, innermost last: the
     /// loop variable, and the variable its list starts at (see `keeps`).
     loop_roots: Vec<(String, String)>,
+    /// Set for the next closure made: it keeps copies of the loop variables
+    /// it uses, rather than finding them in their list when it runs (for
+    /// `.onDisappear`, which runs once the item may be gone from its list).
+    elems_by_value: bool,
     stack: Vec<FnCtx<'ctx>>,
     /// The awaited calls being evaluated, innermost last (see `coro`).
     awaits: Vec<coro::Awaited<'ctx>>,
@@ -611,6 +615,7 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             held: Vec::new(),
             pre_index: HashMap::new(),
             loop_roots: Vec::new(),
+            elems_by_value: false,
             stack: Vec::new(),
             awaits: Vec::new(),
             has_coros: false,
@@ -1793,7 +1798,7 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             "tsl_ui_shortcut" => (vec![p, p, p], None),
             "tsl_ui_code_editor" => (vec![p, p, p, p, p, p, i, p, p, p, i, p, p, p, p], None),
             "tsl_ui_code_editor_info" => (vec![p, p, p, p, p, i, p, p, p, p, p, p, p, p, p, p, p, p, p], None),
-            "tsl_ui_on_appear" | "tsl_ui_on_submit" => (vec![p, p], None),
+            "tsl_ui_on_appear" | "tsl_ui_on_disappear" | "tsl_ui_on_submit" => (vec![p, p], None),
             "tsl_ui_begin_tabs" => (vec![p, p, p, p], None),
             "tsl_ui_divider" | "tsl_ui_autofocus" => (vec![], None),
             "tsl_ui_icon" | "tsl_ui_branch" => (vec![i32t], None),
@@ -4693,6 +4698,7 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
     /// fields and `self` are reached through the receiver pointer; view
     /// `state` through the view's state record (whose box is kept alive).
     fn make_closure(&mut self, body: Body, t: &Ty) -> Val<'ctx> {
+        let elems_by_value = std::mem::take(&mut self.elems_by_value);
         let (fn_ty, ptys, ret) = match (&body, t) {
             (Body::Fn(..) | Body::ViewFnRef(_) | Body::LocalFn(_), Ty::Fn(ptys, ret)) => {
                 (self.fn_type(ptys, ret, false), ptys.clone(), (**ret).clone())
@@ -4754,6 +4760,7 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
                 }
                 Store::Boxed(_) | Store::EnvBox(_) => Capture::Box,
                 Store::Binding { .. } => Capture::Binding,
+                Store::ListElem { .. } | Store::ListElemVia { .. } if elems_by_value => Capture::Value,
                 Store::ListElem { stable: true, .. } => Capture::Elem,
                 // (A loop's locator lives only while its loop runs, inside
                 // the loop over this variable's list.)

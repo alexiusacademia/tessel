@@ -990,6 +990,9 @@ struct App {
     clipboard: Clipboard,
     /// Keys of the views in the current tree, to find ones that just appeared.
     keys: std::collections::HashSet<u64>,
+    /// The `.onDisappear` blocks of the views in the current tree, by key:
+    /// a view's runs when its key is gone from a new tree.
+    leaving: HashMap<u64, Callback>,
     /// The caret the view was last scrolled to: the view edited, the
     /// selection, and the length of its text (see `follow_caret`).
     followed: Option<(u64, usize, usize, usize)>,
@@ -2853,14 +2856,22 @@ impl App {
         !wanted.is_empty()
     }
 
-    /// Runs `.onAppear` for views that weren't in the previous tree.
+    /// Runs `.onDisappear` for views that were in the previous tree but
+    /// aren't in this one, then `.onAppear` for views that weren't in it.
     fn run_on_appear(&mut self) {
         type Keys = std::collections::HashSet<u64>;
-        fn visit(n: &Node, keys: &mut Keys, old: &Keys, out: &mut Vec<Callback>, focus: &mut Option<(u64, String)>) {
+        struct Found {
+            appeared: Vec<Callback>,
+            leaving: HashMap<u64, Callback>,
+        }
+        fn visit(n: &Node, keys: &mut Keys, old: &Keys, out: &mut Found, focus: &mut Option<(u64, String)>) {
             keys.insert(n.key);
             let new = !old.contains(&n.key);
             if let (Some(cb), true) = (&n.mods.on_appear, new) {
-                out.push(cb.clone());
+                out.appeared.push(cb.clone());
+            }
+            if let Some(cb) = &n.mods.on_disappear {
+                out.leaving.insert(n.key, cb.clone());
             }
             if let (true, true, true) = (n.mods.autofocus, new, typable(n)) {
                 *focus = Some((n.key, shown_text(n).unwrap_or_default()));
@@ -2870,17 +2881,20 @@ impl App {
             }
         }
         let mut keys = std::collections::HashSet::new();
-        let mut appeared = Vec::new();
+        let mut found = Found { appeared: Vec::new(), leaving: HashMap::new() };
         // In every window: the view to focus in each.
         let mut focus = Vec::new();
         let trees = std::iter::once((self.current, &self.tree)).chain(self.others.iter().map(|s| (s.key, &s.tree)));
         for (window, tree) in trees {
-            let mut found = None;
+            let mut to_focus = None;
             if let Some(t) = tree {
-                visit(t, &mut keys, &self.keys, &mut appeared, &mut found);
+                visit(t, &mut keys, &self.keys, &mut found, &mut to_focus);
             }
-            focus.extend(found.map(|f| (window, f)));
+            focus.extend(to_focus.map(|f| (window, f)));
         }
+        let Found { appeared, leaving } = found;
+        let old = std::mem::replace(&mut self.leaving, leaving);
+        let gone: Vec<Callback> = old.into_iter().filter(|(k, _)| !keys.contains(k)).map(|(_, cb)| cb).collect();
         self.keys = keys;
         super::canvas::keep_only(&self.keys);
         super::scene3d::keep_only(&self.keys);
@@ -2900,6 +2914,12 @@ impl App {
             }
         }
         self.enter(back);
+        // The views that went first: a view replaced by another stops (a
+        // timer, say) before the new one starts.
+        for cb in gone {
+            cb.call();
+            self.dirty = true;
+        }
         for cb in appeared {
             cb.call();
             self.dirty = true;
@@ -6399,6 +6419,7 @@ pub unsafe extern "C" fn tsl_ui_run(
         dirty: true,
         clipboard: Clipboard::Headless,
         keys: Default::default(),
+        leaving: Default::default(),
         followed: None,
         completing: Completing::default(),
         pointer_over: None,

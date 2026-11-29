@@ -585,6 +585,30 @@ Text("{count} files").onAppear {
 - It runs before the view is first drawn. It may change `state`; the screen
   is then updated before anything is drawn.
 
+## onDisappear
+
+```text
+.onDisappear(_ action: fn())
+```
+
+Runs `action` once when the view leaves: the counterpart of
+[`.onAppear`](#onappear), and where a view stops what it started there.
+
+```tessel
+Canvas { g in drawMap(g) }
+    .onAppear { timer = every(seconds: 1.0 / 60.0) { tick() } }
+    .onDisappear { stopTimer(timer) }
+```
+
+- "Leaves" means the view was there in the previous update but isn't now:
+  an `if` stops showing it, or its `for` item is gone.
+  [`.hidden()`](#hidden) doesn't make a view leave.
+- `action` sees the view's `state` as it last was, and in a `for`, the
+  loop's item as it was when the view was last built. The views after an
+  `if` don't leave when it stops showing its own.
+- The views that left run theirs before the views that came run their
+  `.onAppear`.
+
 ## onSubmit
 
 ```text

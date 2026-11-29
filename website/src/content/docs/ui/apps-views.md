@@ -335,4 +335,34 @@ the window is then rebuilt with the new values.
 An `if`'s view and its `else`'s are different views, even when they're the
 same kind of view in the same place: when the condition changes, the view of
 the branch that comes appears (its `.onAppear` runs, and its `state` starts
-fresh). The same goes for the arms of a `match`.
+fresh). The same goes for the arms of a `match`. The views after an `if` stay
+the same views whether it shows its own or not.
+
+## Running code when a view disappears
+
+`.onDisappear { … }` is its counterpart: it runs when a view leaves the
+window, because an `if` stops showing it or its `for` item is gone from the
+list. It's where a view stops what it started, like a timer:
+
+```tessel
+view Clock(seconds: bind Int) {
+    state timer = -1
+
+    Text("{seconds} s")
+        .onAppear {
+            timer = every(seconds: 1) { seconds += 1 }
+        }
+        .onDisappear {
+            stopTimer(timer)
+        }
+}
+```
+
+The block still sees the view's `state` as it last was, though the view and
+its state are then thrown away. In a `for`, it sees its item as it was when the
+view was last built: the item may be gone from the list by then. Give the
+rows `.id(…)` (see [Lists](/ui/lists/#identity-with-id)) so that a row
+removed from the middle is the one that disappears, rather than the last.
+
+When an `if`'s view gives way to its `else`'s, the `.onDisappear` of the one
+that goes runs before the `.onAppear` of the one that comes.

@@ -386,7 +386,10 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
                     // In a view, the loop variable may also go to a view's
                     // `bind` parameter, which finds it again later like a closure.
                     let captured = true;
+                    // The loop's views together take one place (see `ui_branch`).
+                    self.ui_branch(u32::MAX);
                     self.for_each_in(var, iter, captured, None, &mut |g| g.content_block(body, false));
+                    self.ui_branch_end();
                 }
                 Stmt::Let(_) | Stmt::Var(_) => self.stmt(s),
                 // `state` and functions belong to the view; the checker rejects the rest.
@@ -473,7 +476,8 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
     }
 
     /// Views made from here to `ui_branch_end` are in branch `tag` of an
-    /// `if` or `match`: their identity says which.
+    /// `if` or `match` (or in a `for` loop, `u32::MAX`): their identity says
+    /// which, and together they take one place among their parent's views.
     pub(super) fn ui_branch(&mut self, tag: u32) {
         let t = self.ctx.i32_type().const_int(tag as u64, false);
         self.call_rt("tsl_ui_branch", &[t.into()]);
@@ -1336,9 +1340,17 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
                 self.pass_closure("tsl_ui_shortcut", &[key], action);
                 self.release(key, &Ty::Str);
             }
-            "onAppear" | "onSubmit" => {
+            "onAppear" | "onDisappear" | "onSubmit" => {
+                // A `for` item's view leaves when the item is gone from its
+                // list: its block sees the item as it was.
+                self.elems_by_value = name == "onDisappear";
                 let action = self.expr_as(a(0).unwrap(), &Ty::func(vec![], Ty::Void)).unwrap();
-                let f = if name == "onAppear" { "tsl_ui_on_appear" } else { "tsl_ui_on_submit" };
+                self.elems_by_value = false;
+                let f = match name {
+                    "onAppear" => "tsl_ui_on_appear",
+                    "onDisappear" => "tsl_ui_on_disappear",
+                    _ => "tsl_ui_on_submit",
+                };
                 self.pass_closure(f, &[], action);
             }
             "textAlignment" => {

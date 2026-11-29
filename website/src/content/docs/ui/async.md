@@ -628,7 +628,10 @@ app Stopwatch(width: 300, height: 180) {
 ```
 
 The first run is one interval after `every` is called. The block can also
-stop its own timer, once it has done its job.
+stop its own timer, once it has done its job. A timer started in a view's
+`.onAppear` is stopped in its `.onDisappear` (see
+[Apps and views](/ui/apps-views/#running-code-when-a-view-disappears)):
+otherwise it runs on after the view has gone.
 
 ## Heavy work in the background
 

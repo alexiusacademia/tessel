@@ -439,6 +439,8 @@ pub struct Mods {
     pub shortcuts: Vec<Shortcut>,
     /// `.onAppear { … }`: runs when the view first appears.
     pub on_appear: Option<Callback>,
+    /// `.onDisappear { … }`: runs when the view leaves the UI.
+    pub on_disappear: Option<Callback>,
     /// `.onSubmit { … }`: runs when Enter is pressed in a text field.
     pub on_submit: Option<Callback>,
     /// `.onFieldKey { key in … }`: on a text field, gets the keys a one-line
@@ -560,6 +562,7 @@ impl Mods {
             tag,
             shortcuts,
             on_appear,
+            on_disappear,
             on_submit,
             on_field_key,
             autofocus,
@@ -630,6 +633,7 @@ impl Mods {
         or(&mut m.tag, tag);
         m.shortcuts.extend(shortcuts);
         or(&mut m.on_appear, on_appear);
+        or(&mut m.on_disappear, on_disappear);
         or(&mut m.on_submit, on_submit);
         or(&mut m.on_field_key, on_field_key);
         m.autofocus |= autofocus;
@@ -695,6 +699,7 @@ impl Mods {
     fn acts_alone(&self) -> bool {
         !self.shortcuts.is_empty()
             || self.on_appear.is_some()
+            || self.on_disappear.is_some()
             || self.on_key.is_some()
             || self.on_key_event.is_some()
             || self.on_drop.is_some()
@@ -809,6 +814,9 @@ pub struct Node {
     pub id: Option<u64>,
     /// Filled in by layout.
     pub layout: layout::Box,
+    /// While it's being built: the place its next child takes (see
+    /// `Builder::next_key`).
+    next_slot: u32,
 }
 
 /// Whether a scroll view with these `ScrollAxes` scrolls up and down, and across.
@@ -839,7 +847,7 @@ impl Node {
     }
 
     fn new(kind: Kind, key: u64) -> Node {
-        Node { kind, children: Vec::new(), mods: Mods::default(), key, id: None, layout: layout::Box::default() }
+        Node { kind, children: Vec::new(), mods: Mods::default(), key, id: None, layout: layout::Box::default(), next_slot: 0 }
     }
 
     /// Children that are showing: a tab view shows only its selected page.
@@ -952,10 +960,11 @@ pub(super) struct Builder {
     windows: Vec<Node>,
     /// How many `Window`s were declared so far (open or not): their identity.
     window_count: u64,
-    /// The `if`/`match` branch the views being made are in (0 outside
-    /// any), and the enclosing ones': mixed into their identity.
+    /// The `if`/`match` branch or `for` loop the views being made are in
+    /// (0 outside any): mixed into their identity. And for each enclosing
+    /// one, the branch outside it and the place it takes in its parent.
     branch: u64,
-    branches: Vec<u64>,
+    branches: Vec<(u64, u32)>,
 }
 
 impl Builder {
@@ -963,6 +972,11 @@ impl Builder {
         self.stack.last_mut().expect("no open view")
     }
 
+    /// A view's identity is its place among the views its parent makes,
+    /// where an `if`, a `match` or a `for` takes one place, however many
+    /// views it makes (none, say): so the views after an `if` stay the
+    /// same views when it stops showing its own. The views it makes are
+    /// told apart by their place in it, and by its branch.
     fn next_key(&mut self, salt: u64) -> u64 {
         self.taken_id = self.pending_id.take();
         if let Some(id) = self.taken_id {
@@ -972,7 +986,8 @@ impl Builder {
         }
         let branch = self.branch;
         let p = self.parent();
-        child_key(p.key, p.children.len(), salt ^ branch)
+        p.next_slot += 1;
+        child_key(p.key, p.next_slot as usize - 1, salt ^ branch)
     }
 
     fn leaf(&mut self, kind: Kind) {
@@ -1008,7 +1023,7 @@ impl Builder {
         }
         let branch = self.branch;
         let p = self.parent();
-        child_key(p.key, p.children.len(), salt ^ branch)
+        child_key(p.key, p.next_slot as usize, salt ^ branch)
     }
 
     /// Opens a container with its own identity (rather than a position).
@@ -2162,25 +2177,38 @@ pub unsafe extern "C" fn tsl_ui_hover_background(color: i32, values: *const Head
 }
 
 /// The views made until `tsl_ui_branch_end` are in branch `tag` of an `if`
-/// or a `match` in a view: they're other views than another branch's, even
-/// of the same kind in the same place.
+/// or a `match` in a view (or in a `for` loop, tag -1): they're other views
+/// than another branch's, even of the same kind in the same place. All of
+/// them together take one place among their parent's views.
 #[unsafe(no_mangle)]
 pub extern "C" fn tsl_ui_branch(tag: i32) {
     with_builder(|b| {
-        b.branches.push(b.branch);
-        b.branch = hash_key((b.branch, "branch", tag));
+        let p = b.parent();
+        let slot = std::mem::replace(&mut p.next_slot, 0);
+        b.branches.push((b.branch, slot));
+        b.branch = hash_key((b.branch, "branch", tag, slot));
     });
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn tsl_ui_branch_end() {
-    with_builder(|b| b.branch = b.branches.pop().unwrap_or(0));
+    with_builder(|b| {
+        let (branch, slot) = b.branches.pop().unwrap_or((0, 0));
+        b.branch = branch;
+        b.parent().next_slot = slot + 1;
+    });
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tsl_ui_on_appear(f: *const c_void, env: *mut Header) {
     let cb = Callback::new(f, env);
     modify(|m| m.on_appear = Some(cb));
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tsl_ui_on_disappear(f: *const c_void, env: *mut Header) {
+    let cb = Callback::new(f, env);
+    modify(|m| m.on_disappear = Some(cb));
 }
 
 /// Tags the last view with a copy of the value at `value` (borrowed).

@@ -1,0 +1,27 @@
+Root
+  View
+    VStack
+      Button "Toggle"
+      Button "Drop b"
+      Button "Swap"
+      Text "ticks 2"
+      Text "log start +after +else stop "
+      Text "a"
+      Text "b"
+      Text "c"
+      Text "after"
+      Text "else"
+Root
+  View
+    VStack
+      Button "Toggle"
+      Button "Drop b"
+      Button "Swap"
+      Text "ticks 3"
+      Text "log start +after +else stop start gone b -else +then -then +else "
+      View
+        Text "ticking"
+      Text "a"
+      Text "c"
+      Text "after"
+      Text "else"
