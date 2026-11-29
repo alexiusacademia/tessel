@@ -1,6 +1,7 @@
 mod android;
 mod debug;
 mod icon;
+mod assets;
 mod linux_bundle;
 mod hot;
 mod lsp;
@@ -178,6 +179,14 @@ fn main() -> ExitCode {
             let rest = &args[2..];
             let out = rest.iter().position(|a| a == "-o").and_then(|i| rest.get(i + 1)).map(PathBuf::from);
             let bundle = rest.iter().any(|a| a == "--bundle");
+            // The files that come with the app: checked before building.
+            let assets = match manifest::find(Path::new(path)).and_then(|f| assets::of_program(Some(Path::new(path)), f.as_ref())) {
+                Ok(a) => a,
+                Err(e) => {
+                    eprintln!("tessel: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
             if rest.iter().any(|a| a == "--android") {
                 // (`--bundle`: the package Google Play takes.)
                 let kind = if bundle { "aab" } else { "apk" };
@@ -255,6 +264,16 @@ fn main() -> ExitCode {
                 },
                 Ok(_) => {
                     println!("built {}", out.display());
+                    // (Next to it, where `appFolder()` finds them.)
+                    let dir = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+                    match assets::copy_into(&assets, dir) {
+                        Ok(0) => {}
+                        Ok(_) => println!("with {} next to it", assets::summary(&assets)),
+                        Err(e) => {
+                            eprintln!("tessel: {e}");
+                            return ExitCode::FAILURE;
+                        }
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(code) => code,
@@ -933,6 +952,7 @@ fn make_bundle(exe: &Path, app: Option<&AppInfo>, program: Option<&Path>) -> Res
     let found = program.and_then(|p| manifest::find(p).ok().flatten());
     let info = found.as_ref().map(|f| f.manifest.app.clone()).unwrap_or_default();
     let icon = icon::Icon::of_program(program, manifest::icon_path(found.as_ref()).as_deref())?;
+    let files = assets::of_program(program, found.as_ref())?;
     let stem = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("app");
     let name = info.name.as_deref().unwrap_or(app.map_or(stem, |a| a.name.as_str()));
     let bundle = exe.with_file_name(format!("{name}.app"));
@@ -991,6 +1011,8 @@ fn make_bundle(exe: &Path, app: Option<&AppInfo>, program: Option<&Path>) -> Res
     );
     std::fs::write(contents.join("Info.plist"), plist).map_err(|e| format!("can't write Info.plist: {e}"))?;
     std::fs::write(contents.join("Resources/AppIcon.icns"), icon.icns()).map_err(|e| format!("can't write the app's icon: {e}"))?;
+    // The files that come with it, where `appFolder()` is in an app.
+    assets::copy_into(&files, &contents.join("Resources"))?;
     // Last, so a bundle with its executable is a complete one.
     std::fs::rename(exe, contents.join("MacOS").join(name)).map_err(|e| format!("can't move the executable into the bundle: {e}"))?;
     Ok(vec![bundle])
@@ -1002,6 +1024,11 @@ fn make_linux_packages(exe: &Path, app: Option<&AppInfo>, program: Option<&Path>
     let found = program.and_then(|p| manifest::find(p).ok().flatten());
     let info = found.as_ref().map(|f| f.manifest.app.clone()).unwrap_or_default();
     let icon = icon::Icon::of_program(program, manifest::icon_path(found.as_ref()).as_deref())?;
+    let mut files = Vec::new();
+    for a in assets::of_program(program, found.as_ref())? {
+        let bytes = std::fs::read(&a.source).map_err(|e| format!("can't read `{}`: {e}", a.source.display()))?;
+        files.push((a.path, bytes));
+    }
     let stem = exe.file_stem().and_then(|s| s.to_str()).unwrap_or("app");
     let name = info.name.clone().unwrap_or_else(|| app.map_or(stem, |a| a.name.as_str()).to_string());
     let id = info.id.clone().unwrap_or_else(|| tessel_compiler::default_app_id(&name));
@@ -1023,6 +1050,7 @@ fn make_linux_packages(exe: &Path, app: Option<&AppInfo>, program: Option<&Path>
         category: info.category.as_deref(),
         icon: &icon,
         documents: types,
+        assets: files,
         arch: match arch {
             LinuxArch::X64 => "x86_64",
             LinuxArch::Arm64 => "aarch64",
@@ -1061,12 +1089,17 @@ fn make_installer(exe: &Path, app: Option<&AppInfo>, program: Option<&Path>) -> 
         name,
     };
     let bytes = std::fs::read(exe).map_err(|e| format!("can't read `{}`: {e}", exe.display()))?;
+    let mut files = Vec::new();
+    for a in assets::of_program(program, found.as_ref())? {
+        let bytes = std::fs::read(&a.source).map_err(|e| format!("can't read `{}`: {e}", a.source.display()))?;
+        files.push((a.path, bytes));
+    }
     let icon = icon::Icon::of_program(program, manifest::icon_path(found.as_ref()).as_deref())?;
     let mut version = version_info(found.as_ref(), Some(&package.name), program, &setup_exe);
     version.description = format!("{} Setup", package.name);
     let mut resources = icon.windows_resources();
     resources.extend(icon::version_resource(&version));
-    resources.extend(setup::resources(&package, &bytes));
+    resources.extend(setup::resources(&package, &bytes, &files));
 
     let obj = std::env::temp_dir().join(format!("tessel-setup-{}.o", std::process::id()));
     let res = obj.with_extension("res");

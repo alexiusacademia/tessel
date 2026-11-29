@@ -325,6 +325,10 @@ installed.
   (see [The installer of a Windows app](#the-installer-of-a-windows-app)).
   On Linux (and with `--linux` anywhere) it's an AppImage and a `.deb`
   (see [Linux packages](#linux-packages)).
+- **Files that come with the app**, the ones `tessel.toml` lists in
+  [`assets`](/start/project/#files-that-come-with-the-app), are copied next
+  to the executable, or with `--bundle` put inside the app, its installer or
+  its packages: wherever they go, the app finds them in `appFolder()`.
 
 On Windows, apps (programs with an `app`) are built without a console
 window.

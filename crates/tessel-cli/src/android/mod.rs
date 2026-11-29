@@ -587,6 +587,12 @@ fn package(
         write(&work.join("res/values-night/styles.xml"), style(true).as_bytes())?;
     }
 
+    // The files that come with the app, in the package's `assets/app`,
+    // which the app copies out to its own folder (see `TesselActivity`).
+    let assets = super::assets::of_program(Some(path), found.as_ref())?;
+    let assets_dir = work.join("assets");
+    super::assets::copy_into(&assets, &assets_dir.join("app"))?;
+
     let resources = work.join("resources.zip");
     run("aapt2", Command::new(tools.tool("aapt2")).args(["compile", "--dir"]).arg(work.join("res")).arg("-o").arg(&resources))?;
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
@@ -597,6 +603,9 @@ fn package(
         aapt2.args(["link", "-o"]).arg(to).arg("-I").arg(&tools.platform.0).arg("--manifest").arg(&manifest_file);
         if proto {
             aapt2.arg("--proto-format");
+        }
+        if !assets.is_empty() {
+            aapt2.arg("-A").arg(&assets_dir);
         }
         run("aapt2", aapt2.arg(&resources))
     };

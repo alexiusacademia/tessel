@@ -5,7 +5,9 @@
 // a text editor would use it (words being composed, corrections, emoji),
 // the system's dialogs, file chooser and clipboard, word of the system's
 // bars and keyboard moving, and where the phone is, the satellites it
-// hears and which way it points. `tessel build --android` compiles it into the package.
+// hears and which way it points. It also copies the files that come with
+// the app out of the package, where the app finds them (`appFolder()`).
+// `tessel build --android` compiles it into the package.
 package dev.tessel;
 
 import android.app.AlertDialog;
@@ -48,6 +50,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.webkit.MimeTypeMap;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -91,6 +94,8 @@ public class TesselActivity extends NativeActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        // (Before the app's code starts, which `super.onCreate` does.)
+        copyAssets();
         super.onCreate(state);
         // The keyboard types into a view; the app draws its own text
         // fields, so this one stands in for whichever is being edited.
@@ -103,6 +108,83 @@ public class TesselActivity extends NativeActivity {
                 return view.onApplyWindowInsets(insets);
             }
         });
+    }
+
+    /**
+     * Copies the files that come with the app (`assets` in its tessel.toml,
+     * in the package's `assets/app`) to `app` in its own folder, which is
+     * its `appFolder()`: once after it's installed or updated, replacing
+     * what was there. A package's assets can only be read through the
+     * AssetManager, and the app reads files.
+     */
+    private void copyAssets() {
+        File files = getFilesDir();
+        File to = new File(files, "app");
+        File stamp = new File(files, ".app-assets");
+        String version;
+        try {
+            version = String.valueOf(getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime);
+        } catch (PackageManager.NameNotFoundException e) {
+            return;
+        }
+        if (version.equals(readText(stamp))) {
+            return;
+        }
+        delete(to);
+        try {
+            copyAsset("app", to);
+            try (OutputStream out = new FileOutputStream(stamp)) {
+                out.write(version.getBytes("UTF-8"));
+            }
+        } catch (IOException e) {
+            android.util.Log.e("tessel", "can't copy the app's files: " + e);
+        }
+    }
+
+    /** Copies the asset `name` (a file, or a folder with what's in it) to `to`. */
+    private void copyAsset(String name, File to) throws IOException {
+        String[] names = getAssets().list(name);
+        if (names != null && names.length > 0) {
+            to.mkdirs();
+            for (String n : names) {
+                copyAsset(name + "/" + n, new File(to, n));
+            }
+            return;
+        }
+        InputStream in;
+        try {
+            in = getAssets().open(name);
+        } catch (FileNotFoundException e) {
+            // (An empty folder: the app has no files of its own.)
+            return;
+        }
+        try (InputStream from = in; OutputStream out = new FileOutputStream(to)) {
+            byte[] buffer = new byte[65536];
+            int n;
+            while ((n = from.read(buffer)) > 0) {
+                out.write(buffer, 0, n);
+            }
+        }
+    }
+
+    private static String readText(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] bytes = new byte[(int) file.length()];
+            int n = in.read(bytes);
+            return new String(bytes, 0, Math.max(n, 0), "UTF-8");
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static void delete(File file) {
+        File[] inside = file.listFiles();
+        if (inside != null) {
+            for (File f : inside) {
+                delete(f);
+            }
+        }
+        file.delete();
     }
 
     // The app waits for a dialog's answer, and the system waits for the app

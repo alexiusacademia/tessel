@@ -6,7 +6,9 @@
 //! with the app's icon and details, and the app inside it: resource RCDATA 1
 //! is `TSLSETUP`, the length of a JSON header (4 bytes, little-endian), the
 //! header (the app's name, id, version, publisher, file name, document
-//! types and license terms), then the app's `.exe` compressed with zlib.
+//! types and license terms, and the files that come with the app: each
+//! one's path and size), then the app's `.exe` followed by those files,
+//! compressed together with zlib. (`exeSize` says where the `.exe` ends.)
 //!
 //! Author: Alexius Academia
 //! Date: 2026-10-24
@@ -49,7 +51,9 @@ pub fn file_name(app_name: &str) -> String {
 
 /// The resources that make the installer what it is, besides its icon and
 /// version: the package (the app inside it) and its manifest.
-pub fn resources(package: &Package, exe: &[u8]) -> Vec<u8> {
+/// `files`: the files that come with the app (see `assets`), each with its
+/// path relative to the app's folder.
+pub fn resources(package: &Package, exe: &[u8], files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let documents: Vec<serde_json::Value> = package
         .documents
         .iter()
@@ -63,6 +67,8 @@ pub fn resources(package: &Package, exe: &[u8]) -> Vec<u8> {
         "exe": package.exe,
         "documents": documents,
         "license": package.license,
+        "exeSize": exe.len(),
+        "files": files.iter().map(|(path, bytes)| serde_json::json!({ "path": path, "size": bytes.len() })).collect::<Vec<_>>(),
     })
     .to_string();
     let mut payload = b"TSLSETUP".to_vec();
@@ -70,6 +76,9 @@ pub fn resources(package: &Package, exe: &[u8]) -> Vec<u8> {
     payload.extend(header.as_bytes());
     let mut z = flate2::write::ZlibEncoder::new(payload, flate2::Compression::best());
     z.write_all(exe).expect("compressing into memory");
+    for (_, bytes) in files {
+        z.write_all(bytes).expect("compressing into memory");
+    }
     let payload = z.finish().expect("compressing into memory");
 
     const RT_RCDATA: u16 = 10;
@@ -127,7 +136,8 @@ mod tests {
             license: Some("Use it well.".into()),
         };
         let exe = b"MZ pretend app ".repeat(100);
-        let res = resources(&package, &exe);
+        let files = vec![("assets/logo.png".to_string(), b"png".to_vec()), ("help.md".to_string(), b"# Help".to_vec())];
+        let res = resources(&package, &exe, &files);
         // The first resource: its data's size, then the 32-byte header.
         let size = u32::from_le_bytes(res[..4].try_into().unwrap()) as usize;
         let data = &res[32..32 + size];
@@ -139,9 +149,13 @@ mod tests {
         assert_eq!(header["documents"][0]["owned"], true);
         assert_eq!(header["documents"][0]["icon"], 2);
         assert_eq!(header["license"], "Use it well.");
-        let mut app = Vec::new();
-        std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(&data[12 + len..]), &mut app).unwrap();
-        assert_eq!(app, exe);
+        assert_eq!(header["exeSize"], exe.len());
+        assert_eq!(header["files"][0]["path"], "assets/logo.png");
+        assert_eq!(header["files"][1]["size"], 6);
+        let mut all = Vec::new();
+        std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(&data[12 + len..]), &mut all).unwrap();
+        assert_eq!(&all[..exe.len()], exe.as_slice());
+        assert_eq!(&all[exe.len()..], b"png# Help");
     }
 
     #[test]

@@ -623,6 +623,8 @@ fn android_main(app: AndroidApp) {
     // Relative paths are in the app's own folder (the only one it may write).
     // It's the app's home too (`homeFolder()`, and the folders in it).
     if let Some(folder) = app.internal_data_path() {
+        // (The files that come with the app are in `app` there: `appFolder()`.)
+        let _ = crate::stdlib::ANDROID_FILES.set(folder.clone());
         let _ = std::env::set_current_dir(&folder);
         if std::env::var_os("HOME").is_none_or(|h| h.is_empty() || h == "/") {
             // (Nothing else runs yet that could be reading the environment.)

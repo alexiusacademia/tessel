@@ -400,12 +400,13 @@ pub extern "C" fn tsl_documents_folder() -> *mut Str {
     str_new(&std::path::Path::new(&home()).join("Documents").to_string_lossy())
 }
 
-/// The running app (`appPath()`) and the folder it's in (`appFolder()`).
-/// Under `tessel run`, `tessel test`, hot reload and the debugger, the
-/// program's source (its `.tsl` file, or its folder) and that folder:
-/// `tessel` names the executable it starts in TESSEL_RUN_EXE, and the
-/// source in TESSEL_RUN_SOURCE. (Only for that executable: programs an app
-/// starts get the variables too.)
+/// The running app (`appPath()`) and the folder of the files that come
+/// with it (`appFolder()`): the folder it's in, or where its package keeps
+/// them (see `files_folder`). Under `tessel run`, `tessel test`, hot reload
+/// and the debugger, the program's source (its `.tsl` file, or its folder)
+/// and that folder: `tessel` names the executable it starts in
+/// TESSEL_RUN_EXE, and the source in TESSEL_RUN_SOURCE. (Only for that
+/// executable: programs an app starts get the variables too.)
 fn app_location() -> (std::path::PathBuf, std::path::PathBuf) {
     use std::path::PathBuf;
     let exe = running_file();
@@ -420,8 +421,43 @@ fn app_location() -> (std::path::PathBuf, std::path::PathBuf) {
             return (source, folder);
         }
     }
-    let folder = exe.parent().map(PathBuf::from).unwrap_or_default();
+    let folder = files_folder(&exe);
     (exe, folder)
+}
+
+/// On Android: the app's own folder (its files dir), set as it starts.
+#[cfg(target_os = "android")]
+pub(crate) static ANDROID_FILES: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Where the files that come with an app (`assets` in `tessel.toml`) are,
+/// for the app's executable `exe`: in a macOS app, `Contents/Resources`; in
+/// a Linux package, which has the program in `…/bin`, `…/share/<program>`
+/// (when there is one); on Android, `app` in the app's own folder, where
+/// they're copied from the package (by `TesselActivity`); otherwise the
+/// folder the executable is in.
+fn files_folder(exe: &std::path::Path) -> std::path::PathBuf {
+    #[cfg(target_os = "android")]
+    if let Some(files) = ANDROID_FILES.get() {
+        return files.join("app");
+    }
+    let folder = exe.parent().map(std::path::PathBuf::from).unwrap_or_default();
+    let named = |p: Option<&std::path::Path>, name: &str| p.and_then(|p| p.file_name()).is_some_and(|n| n == name);
+    if cfg!(target_os = "macos") {
+        let contents = folder.parent();
+        let bundle = contents.and_then(|c| c.parent());
+        if named(Some(&folder), "MacOS") && named(contents, "Contents") && bundle.is_some_and(|b| b.extension().is_some_and(|e| e == "app")) {
+            return contents.unwrap().join("Resources");
+        }
+    }
+    if cfg!(target_os = "linux") && named(Some(&folder), "bin") {
+        if let (Some(prefix), Some(name)) = (folder.parent(), exe.file_name()) {
+            let share = prefix.join("share").join(name);
+            if share.is_dir() {
+                return share;
+            }
+        }
+    }
+    folder
 }
 
 /// The file the app's code is in: its executable, or on Android (where the

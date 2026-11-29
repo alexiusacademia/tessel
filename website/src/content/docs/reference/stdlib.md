@@ -631,7 +631,7 @@ that work on every system. To take a path apart, use the `String` properties
 | `tempFolder()` | A folder for temporary files. |
 | `appDataFolder(_ name: String)` | A folder for your app's own files (settings, caches), created if needed. |
 | `appPath()` | The running app itself: its executable. |
-| `appFolder()` | The folder the app is in, for files that come with it. |
+| `appFolder()` | Where the files that come with the app are (its `assets`). |
 | `joinPath(_ folder: String, _ name: String)` | `folder` and `name` joined with the system's separator. |
 
 ### appDataFolder
@@ -660,9 +660,10 @@ appFolder() -> String
 ```
 
 Where the running app is: `appPath()` is its executable, and `appFolder()`
-the folder that holds it. Use them for files that come with the app, like
-help pages or templates, wherever it's installed and whichever folder it's
-started from (relative paths are relative to the
+where the files that come with it are, the ones its `tessel.toml` lists in
+[`assets`](/start/project/#files-that-come-with-the-app). Use it for pictures,
+help pages or templates, wherever the app is installed and whichever folder
+it's started from (relative paths are relative to the
 [current folder](#currentfolder) instead).
 
 ```tessel
@@ -675,7 +676,8 @@ if fileExists(help) {
 | Run as | `appPath()` | `appFolder()` |
 |---|---|---|
 | Installed on Windows | `C:\Users\ada\AppData\Local\Programs\Tally\Tally.exe` | `C:\Users\ada\AppData\Local\Programs\Tally` |
-| A `.app` on macOS | `/Applications/Tally.app/Contents/MacOS/Tally` | `/Applications/Tally.app/Contents/MacOS` |
+| A `.app` on macOS | `/Applications/Tally.app/Contents/MacOS/Tally` | `/Applications/Tally.app/Contents/Resources` |
+| From a Linux package | `/usr/bin/tally` | `/usr/share/tally` (when it has `assets`; otherwise `/usr/bin`) |
 | Built with `tessel build` | the executable, like `/Users/ada/tally/tally` | the folder it's in |
 | `tessel run`, `tessel test` | the program: its `.tsl` file, or its folder | the folder of the program's code |
 
@@ -683,8 +685,9 @@ if fileExists(help) {
   program runs from a temporary copy, so these give the program's source
   instead: files kept next to the code are found the same way before and
   after it's built.
-- On Android, `appPath()` is the app's code library, and `appFolder()` the
-  folder it's in.
+- On Android, `appPath()` is the app's code library, and `appFolder()` is
+  `app` in the app's own folder, where its `assets` are copied from the
+  package.
 
 ### joinPath
 

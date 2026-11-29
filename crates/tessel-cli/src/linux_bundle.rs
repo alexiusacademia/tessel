@@ -29,6 +29,9 @@ pub struct App<'a> {
     pub icon: &'a Icon,
     /// The types it opens, each with its icon if it owns it and has one.
     pub documents: Vec<(Document, Option<Icon>)>,
+    /// The files that come with it (see `assets`): where each goes, relative
+    /// to `usr/share/<program>`, and what's in it.
+    pub assets: Vec<(String, Vec<u8>)>,
     /// `x86_64` or `aarch64`.
     pub arch: &'a str,
 }
@@ -170,7 +173,9 @@ enum Data {
     Link(String),
 }
 
-/// What both packages hold, under `usr/` (the program in `usr/bin`).
+/// What both packages hold, under `usr/`: the program in `usr/bin`, and
+/// the files that come with it in `usr/share/<program>`, where its
+/// `appFolder()` is then.
 fn usr_files(app: &App, exe: &[u8], exe_name: &str, exec: &str) -> Vec<Entry> {
     let file = |path: String, mode: u32, bytes: Vec<u8>| Entry { path, mode, data: Data::Bytes(bytes) };
     let mut files = vec![
@@ -179,6 +184,9 @@ fn usr_files(app: &App, exe: &[u8], exe_name: &str, exec: &str) -> Vec<Entry> {
     ];
     for &size in SIZES {
         files.push(file(format!("usr/share/icons/hicolor/{size}x{size}/apps/{}.png", app.id), 0o644, app.icon.png_at(size)));
+    }
+    for (path, bytes) in &app.assets {
+        files.push(file(format!("usr/share/{exe_name}/{path}"), 0o644, bytes.clone()));
     }
     if let Some(xml) = mime_xml(app) {
         files.push(file(format!("usr/share/mime/packages/{}.xml", app.id), 0o644, xml.into_bytes()));
@@ -416,6 +424,7 @@ mod tests {
             category: None,
             icon: &icon,
             documents: Vec::new(),
+            assets: Vec::new(),
             arch: "x86_64",
         };
         let a = app("3D water flow", "Ada Lovelace", "ada@example.com");
@@ -426,6 +435,31 @@ mod tests {
         assert_eq!(deb_description(&b), "3D water flow\n Simulates water.\n .\n With VOF.\n");
         assert_eq!(deb_description(&app("", "", "")), "Riptide\n Riptide\n");
         assert_eq!(deb_maintainer(&app("", "Ada <a@b.c>", "x@y.z")), "Ada <a@b.c>");
+    }
+
+    #[test]
+    fn assets_go_in_share() {
+        let icon = Icon::of_program(None, None).unwrap();
+        let app = App {
+            name: "My Notes",
+            id: "dev.example.notes",
+            version: "1.0",
+            description: "",
+            author: "",
+            email: "",
+            category: None,
+            icon: &icon,
+            documents: Vec::new(),
+            assets: vec![("assets/logo.png".into(), b"png".to_vec())],
+            arch: "x86_64",
+        };
+        let files = with_folders(usr_files(&app, b"exe", "my-notes", "my-notes"));
+        let logo = files.iter().find(|f| f.path == "usr/share/my-notes/assets/logo.png").expect("the asset");
+        assert!(matches!(&logo.data, Data::Bytes(b) if b == b"png"));
+        assert_eq!(logo.mode, 0o644);
+        // (Its folders come before it.)
+        let at = |p: &str| files.iter().position(|f| f.path == p).unwrap();
+        assert!(at("usr/share/my-notes/assets") < at("usr/share/my-notes/assets/logo.png"));
     }
 
     #[test]

@@ -64,6 +64,7 @@ The `[app]` table says what the app says about itself:
 | `icon` | A square PNG, relative to `tessel.toml`. See [the app's icon](/start/cli/#the-apps-icon). | `icon.png` next to the code |
 | `category` | Where the App Store and Finder file the app: `business`, `developer-tools`, `education`, `entertainment`, `finance`, `games`, `graphics-design`, `healthcare-fitness`, `lifestyle`, `medical`, `music`, `news`, `photography`, `productivity`, `reference`, `social-networking`, `sports`, `travel`, `utilities`, `video` or `weather`. | — |
 | `license` | A text file of the app's license terms, relative to `tessel.toml`. The [Windows installer](/start/cli/#the-installer-of-a-windows-app) shows them first and installs only once they're accepted. | — |
+| `assets` | Files and folders that come with the app, like pictures, relative to `tessel.toml`. Builds put them where the app finds them with `appFolder()`. See [Files that come with the app](#files-that-come-with-the-app). | — |
 
 On macOS, [`tessel build --bundle`](/start/cli/#tessel-build) writes these
 into the bundle's `Info.plist` (and names the bundle after the app). On
@@ -72,6 +73,52 @@ them, and the [installer](/start/cli/#the-installer-of-a-windows-app)
 (`--bundle`) lists the app under its name, version and `author` in
 Settings, by its `id`. The About panel (from the app's menu on macOS) shows the name,
 version and copyright.
+
+## Files that come with the app
+
+Pictures, sounds, help pages and other files the app reads are listed in
+`assets`, as files or folders (with everything in them):
+
+```toml
+[app]
+name = "Tally"
+assets = ["assets", "help.md"]
+```
+
+```
+tally/
+  main.tsl
+  tessel.toml
+  help.md
+  assets/
+    logo.png
+    sounds/ding.wav
+```
+
+The app finds them in [`appFolder()`](/reference/stdlib/#apppath-and-appfolder),
+at the same path they have in the program's folder:
+
+```tessel
+Image(joinPath(appFolder(), "assets/logo.png"))
+```
+
+That works however the app is run. Under `tessel run`, `appFolder()` is the
+program's folder, so the files are found where they are. A build puts them
+where `appFolder()` is then:
+
+| Build | Where the files go |
+|---|---|
+| `tessel build` | Next to the executable (`assets/` and `help.md` beside it) |
+| macOS app (`--bundle`) | Inside it, in `Name.app/Contents/Resources` |
+| Windows installer (`--bundle`) | Inside it; installed next to the app's `.exe` |
+| Linux packages (`--bundle`) | In `usr/share/<name>` in the AppImage and the `.deb` |
+| Android (`--android`) | In the package; copied to the app's own folder when it first starts after being installed or updated |
+
+The files must be in the program's folder (or folders inside it), since
+that's where `tessel run` finds them. Hidden files, like `.DS_Store`, are left
+out. The app can read them but shouldn't change them: an installed app's
+folder may not be writable, and an update replaces them. Keep what the app
+writes in [`appDataFolder`](/reference/stdlib/#appdatafolder).
 
 ## Android
 

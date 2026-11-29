@@ -16,6 +16,8 @@
 //! icon = "workbook.png"
 //! ```
 //!
+//! (`assets = ["assets"]` in `[app]`: files that come with it, see `assets`.)
+//!
 //! Builds use the app's part: the bundle's name, identifier, version and
 //! document types on macOS, the details of the .exe on Windows, and what
 //! `appInfo()` and the About panel tell in the app.
@@ -89,6 +91,10 @@ pub struct App {
     pub license: Option<String>,
     #[serde(default)]
     pub documents: Vec<Document>,
+    /// Files and folders that come with the app, relative to the manifest
+    /// (see `assets`).
+    #[serde(default)]
+    pub assets: Vec<String>,
 }
 
 /// Files the app opens (`[[app.documents]]`).

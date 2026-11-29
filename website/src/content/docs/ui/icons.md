@@ -101,9 +101,25 @@ Image("assets/photo.jpg").frame(height: 100)
 ```
 
 The path is relative to the folder the app is started from (the current
-folder), not to the source file. For pictures that come with the app, use
+folder), not to the source file.
+
+For pictures that come with the app, put them in a folder in the program's
+folder, list it in `tessel.toml`'s
+[`assets`](/start/project/#files-that-come-with-the-app), and find them with
 [`appFolder()`](/reference/stdlib/#apppath-and-appfolder):
-`Image(joinPath(appFolder(), "assets/photo.jpg"))`.
+
+```toml
+[app]
+assets = ["assets"]
+```
+
+```tessel
+Image(joinPath(appFolder(), "assets/photo.jpg"))
+```
+
+That finds the picture under `tessel run`, and once the app is built,
+bundled and installed: builds put `assets` inside the app, where
+`appFolder()` is then.
 
 - **SVG files** work like `Svg`: they have their own size, scale with `.frame`,
   and use `currentColor`.

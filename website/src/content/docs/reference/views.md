@@ -859,7 +859,8 @@ Image(_ path: String)
 
 Shows an image file. The path is relative to the folder the program is run
 from (see [`currentFolder()`](/reference/stdlib/#currentfolder)). For a
-picture that comes with the app, join it to
+picture that comes with the app, list it (or its folder) in `tessel.toml`'s
+[`assets`](/start/project/#files-that-come-with-the-app), and join it to
 [`appFolder()`](/reference/stdlib/#apppath-and-appfolder):
 `Image(joinPath(appFolder(), "logo.png"))`.
 

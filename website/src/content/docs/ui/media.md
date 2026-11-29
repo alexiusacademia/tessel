@@ -39,8 +39,9 @@ app Jukebox(width: 320, height: 200) {
 - A file that can't be played (it isn't there, or isn't sound) gives a
   `Sound` that does nothing, and a warning on the terminal.
 - A short sound is played and forgotten: `playSound(path)` on its own.
-- Use `joinPath(appFolder(), …)` for files that come with the app (see
-  [appPath and appFolder](/reference/stdlib/#apppath-and-appfolder)).
+- Use `joinPath(appFolder(), …)` for files that come with the app, listed
+  in `tessel.toml`'s [`assets`](/start/project/#files-that-come-with-the-app)
+  (see [appPath and appFolder](/reference/stdlib/#apppath-and-appfolder)).
 
 ### Sound
 

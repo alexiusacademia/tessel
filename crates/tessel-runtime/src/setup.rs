@@ -70,7 +70,12 @@ struct Package {
     documents: Vec<DocumentType>,
     /// The app's license terms, to be accepted before it's installed.
     license: Option<String>,
-    /// The `.exe`, compressed (zlib).
+    /// How long the `.exe` is, when files come after it.
+    exe_size: Option<usize>,
+    /// The files that come with the app (`assets` in `tessel.toml`): each
+    /// one's path in the app's folder, and its size.
+    files: Vec<(String, usize)>,
+    /// The `.exe`, then the files, compressed (zlib).
     compressed: &'static [u8],
 }
 
@@ -181,6 +186,13 @@ fn read_package(bytes: &'static [u8]) -> Result<Package, String> {
         exe: text("exe"),
         documents,
         license: header["license"].as_str().filter(|t| !t.trim().is_empty()).map(str::to_string),
+        exe_size: header["exeSize"].as_u64().map(|n| n as usize),
+        files: header["files"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|f| (f["path"].as_str().unwrap_or_default().to_string(), f["size"].as_u64().unwrap_or(0) as usize))
+            .collect(),
         compressed: &rest[4 + len..],
     };
     if package.name.is_empty() || package.id.is_empty() || package.exe.is_empty() {
@@ -190,6 +202,28 @@ fn read_package(bytes: &'static [u8]) -> Result<Package, String> {
 }
 
 impl Package {
+    /// The `.exe` and the files that come with the app, from the package's
+    /// contents once they're uncompressed.
+    fn split<'a>(&self, all: &'a [u8]) -> Result<(&'a [u8], Vec<(PathBuf, &'a [u8])>), String> {
+        let damaged = || "The app inside the installer is damaged.".to_string();
+        let Some(exe_size) = self.exe_size else { return Ok((all, Vec::new())) };
+        let exe = all.get(..exe_size).ok_or_else(damaged)?;
+        let mut at = exe_size;
+        let mut files = Vec::new();
+        for (path, size) in &self.files {
+            let bytes = all.get(at..at + size).ok_or_else(damaged)?;
+            at += size;
+            // Only into the app's folder: a path of folders and a file name.
+            let rel = Path::new(path);
+            let plain = rel.components().all(|c| matches!(c, std::path::Component::Normal(_)));
+            if path.is_empty() || !plain {
+                return Err(damaged());
+            }
+            files.push((rel.to_path_buf(), bytes));
+        }
+        Ok((exe, files))
+    }
+
     /// The app's key in Settings' list of installed apps.
     fn uninstall_key(&self) -> String {
         format!(r"{UNINSTALL_KEY}\{}", self.id)
@@ -226,16 +260,25 @@ impl Package {
         let dir = self.install_dir();
         std::fs::create_dir_all(&dir).map_err(|e| format!("Can't create the folder {}: {e}", dir.display()))?;
         remove_old_copies(&dir);
-        let mut exe = Vec::new();
+        let mut all = Vec::new();
         flate2::read::ZlibDecoder::new(self.compressed)
-            .read_to_end(&mut exe)
+            .read_to_end(&mut all)
             .map_err(|_| "The app inside the installer is damaged.".to_string())?;
+        let (exe, files) = self.split(&all)?;
         let app = dir.join(&self.exe);
-        put(&app, &exe)?;
+        put(&app, exe)?;
+        // The files that come with it, next to it (where its `appFolder()` is).
+        for (path, bytes) in files {
+            let to = dir.join(path);
+            if let Some(parent) = to.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| format!("Can't create the folder {}: {e}", parent.display()))?;
+            }
+            put(&to, bytes)?;
+        }
         // The installer, which removes the app too (unless it's that copy).
         let me = std::env::current_exe().map_err(|e| e.to_string())?;
         let uninstaller = dir.join(UNINSTALLER);
-        let size = exe.len() as u64 + me.metadata().map_or(0, |m| m.len());
+        let size = all.len() as u64 + me.metadata().map_or(0, |m| m.len());
         if !same_file(&me, &uninstaller) {
             let bytes = std::fs::read(&me).map_err(|e| format!("Can't read the installer: {e}"))?;
             put(&uninstaller, &bytes)?;
@@ -782,6 +825,27 @@ mod tests {
         ui.on_license = false;
         let _ = ui.first_page();
         assert!(!ui.on_license);
+    }
+
+    #[test]
+    fn files_after_the_app() {
+        let p = read_package(resource(
+            r#"{"name":"Notes","id":"dev.notes","version":"1.0","publisher":"","exe":"Notes.exe","documents":[],"exeSize":3,"files":[{"path":"assets/logo.png","size":2},{"path":"help.md","size":1}]}"#,
+        ))
+        .unwrap();
+        let (exe, files) = p.split(b"MZ!pnh").unwrap();
+        assert_eq!(exe, b"MZ!");
+        assert_eq!(files, vec![(PathBuf::from("assets/logo.png"), &b"pn"[..]), (PathBuf::from("help.md"), &b"h"[..])]);
+        assert!(p.split(b"MZ!pn").is_err());
+        // A path that leaves the app's folder isn't installed.
+        let bad = read_package(resource(
+            r#"{"name":"Notes","id":"dev.notes","version":"1.0","publisher":"","exe":"Notes.exe","documents":[],"exeSize":1,"files":[{"path":"../evil.exe","size":1}]}"#,
+        ))
+        .unwrap();
+        assert!(bad.split(b"Mx").is_err());
+        // An installer without files: all of it is the app.
+        let old = read_package(resource(r#"{"name":"Notes","id":"dev.notes","version":"1.0","publisher":"","exe":"Notes.exe","documents":[]}"#)).unwrap();
+        assert_eq!(old.split(b"MZ").unwrap(), (&b"MZ"[..], Vec::new()));
     }
 
     #[test]

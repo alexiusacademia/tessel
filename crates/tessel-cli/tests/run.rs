@@ -456,7 +456,9 @@ fn android_packages() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::copy(repo().join("tests/run/app_await.tsl"), dir.join("main.tsl")).unwrap();
-    std::fs::write(dir.join("tessel.toml"), "[app]\nname = \"Await\"\nid = \"dev.tessel.test-await\"\nversion = \"2.1.0\"\n").unwrap();
+    std::fs::write(dir.join("tessel.toml"), "[app]\nname = \"Await\"\nid = \"dev.tessel.test-await\"\nversion = \"2.1.0\"\nassets = [\"assets\"]\n").unwrap();
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::write(dir.join("assets/note.txt"), "note").unwrap();
     for (flags, file) in [(vec!["--android"], "main.apk"), (vec!["--android", "--bundle"], "main.aab")] {
         let out = Command::new(tessel).arg("build").arg(".").args(&flags).args(["-o", file]).current_dir(&dir).output().unwrap();
         assert!(out.status.success(), "tessel build {flags:?} failed:\n{}", String::from_utf8_lossy(&out.stderr));
@@ -468,6 +470,7 @@ fn android_packages() {
         assert!(has("lib/arm64-v8a/libmain.so"), "{file} has no library");
         assert!(has("AndroidManifest.xml"), "{file} has no manifest");
         assert!(has("classes.dex"), "{file} has no Java part");
+        assert!(has("assets/app/assets/note.txt"), "{file} doesn't have the app's assets");
         assert!(bytes.len() > 1_000_000, "{file} is only {} bytes", bytes.len());
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -778,6 +781,52 @@ fn manifest_bundle() {
         assert!(plist.contains(line), "Info.plist has no `{line}`:\n{plist}");
     }
     assert!(dir.join("Tally Pro.app/Contents/MacOS/Tally Pro").is_file());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The files a tessel.toml lists in `assets` come with the app: `appFolder()`
+/// finds them under `tessel run`, next to a built executable, and (on
+/// macOS) in the app bundle's Resources.
+#[test]
+fn assets_come_with_the_app() {
+    let dir = std::env::temp_dir().join(format!("tessel-test-assets-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let write = |path: &str, text: &str| {
+        let p = dir.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    };
+    write("proj/main.tsl", "fn main() {\n    print(readFile(joinPath(appFolder(), \"assets/pics/logo.txt\")) ?? \"missing\")\n    print(readFile(joinPath(appFolder(), \"help.md\")) ?? \"missing\")\n}\n");
+    write("proj/assets/pics/logo.txt", "logo");
+    write("proj/assets/.DS_Store", "junk");
+    write("proj/help.md", "help");
+    write("proj/tessel.toml", "[app]\nname = \"Asset Test\"\nassets = [\"assets\", \"help.md\"]\n");
+    let tessel = |args: &[&str]| Command::new(env!("CARGO_BIN_EXE_tessel")).args(args).current_dir(&dir).output().unwrap();
+    let ran = |out: std::process::Output| {
+        assert!(out.status.success(), "failed:\n{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    assert_eq!(ran(tessel(&["run", "proj"])), "logo\nhelp\n");
+
+    let exe = if cfg!(windows) { "out/app.exe" } else { "out/app" };
+    let built = ran(tessel(&["build", "proj", "-o", exe]));
+    assert!(built.contains("with assets/, help.md next to it"), "{built}");
+    assert!(!dir.join("out/assets/.DS_Store").exists());
+    assert_eq!(ran(Command::new(dir.join(exe)).output().unwrap()), "logo\nhelp\n");
+
+    if cfg!(target_os = "macos") {
+        ran(tessel(&["build", "proj", "--bundle", "-o", "bundle/app"]));
+        let app = dir.join("bundle/Asset Test.app/Contents");
+        assert!(app.join("Resources/assets/pics/logo.txt").is_file());
+        assert_eq!(ran(Command::new(app.join("MacOS/Asset Test")).output().unwrap()), "logo\nhelp\n");
+    }
+
+    // An entry that isn't there stops the build, before it compiles.
+    write("proj/tessel.toml", "[app]\nassets = [\"pictures\"]\n");
+    let out = tessel(&["build", "proj", "-o", exe]);
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("`assets`: \"pictures\": there's no such file or folder"), "{err}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
