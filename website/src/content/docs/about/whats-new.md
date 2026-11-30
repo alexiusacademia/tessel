@@ -11,6 +11,51 @@ Tessel's first releases came quickly, several on some days, so each day's
 are listed together under its last version. See
 [How Tessel is made](/about/roadmap/#how-tessel-is-made).
 
+## 0.25.0
+
+*November 30, 2026*
+
+**New:**
+
+- **Files that come with an app:** list pictures, sounds, help pages and
+  other files in `tessel.toml`'s `assets = ["assets"]`, and find them with
+  `joinPath(appFolder(), "assets/logo.png")`. That works under `tessel run`,
+  next to a built executable, and in every package: builds put them in the
+  macOS app's `Contents/Resources`, the Windows installer, the Linux
+  packages' `usr/share/<name>` and Android packages. See
+  [Files that come with the app](/start/project/#files-that-come-with-the-app).
+- **`.onDisappear { … }`** runs when a view leaves the window (an `if` stops
+  showing it, or its `for` item goes): where a view stops the timer it
+  started in `.onAppear`. See
+  [Running code when a view disappears](/ui/apps-views/#running-code-when-a-view-disappears).
+  ([#88](https://github.com/alexiusacademia/tessel/issues/88))
+- **The views after an `if` stay the same views** when it stops showing its
+  own: their `state` is kept, and their `.onAppear` doesn't run again.
+
+**Changed:**
+
+- **A timer redraws the window only when its block changed some `state`.**
+  An app polling with `every(…)` costs almost nothing while nothing
+  changes: a map viewer's idle CPU went from a whole core to under 1%.
+  What the window shows after a timer must come from `state`.
+  ([#93](https://github.com/alexiusacademia/tessel/issues/93))
+- In a macOS app, `appFolder()` is `Contents/Resources`, where its files
+  are.
+
+**Fixed:**
+
+- **A menu Picker's open list** stays in the window: with no room under or
+  over its box it moves up to fit, and a list taller than the window
+  scrolls. ([#92](https://github.com/alexiusacademia/tessel/issues/92))
+- **A Picker bound to an optional** with a `.tag(nil)` option sets the
+  right value. ([#90](https://github.com/alexiusacademia/tessel/issues/90))
+- **`import "../my-lib" as mylib`** works for a folder whose name isn't a
+  name in code. ([#89](https://github.com/alexiusacademia/tessel/issues/89))
+- **An `if` without `else` at the end of a `fn -> View`** shows its views or
+  nothing, as in a view's body. ([#91](https://github.com/alexiusacademia/tessel/issues/91))
+- **`await f(x: await g())`** waits for `f` too (it read an unset result,
+  and could crash).
+
 ## 0.24.1
 
 *November 22, 2026*
