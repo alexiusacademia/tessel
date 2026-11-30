@@ -1,0 +1,8 @@
+click "Option 9"
+wheel 200 150 0 5000
+click 200 291
+tree
+click "Option 29"
+wheel 200 150 0 -5000
+click 200 9
+tree

@@ -234,6 +234,10 @@ fn hsl(h: f64, s: f64, l: f64) -> Rgba {
 thread_local! {
     /// The `Picker(style: .menu)` whose list of options is open.
     pub static OPEN_MENU: Cell<Option<u64>> = const { Cell::new(None) };
+    /// How far the open menu picker's list is scrolled, when it's taller
+    /// than the window: the picker, the distance, and the option that was
+    /// chosen then (choosing another, with the arrows, brings it in view).
+    pub static MENU_SCROLL: Cell<(u64, f64, Option<usize>)> = const { Cell::new((0, 0.0, None)) };
     /// The collapsed `RibbonGroup` whose panel of items is open.
     pub static OPEN_GROUP: Cell<Option<u64>> = const { Cell::new(None) };
     /// The `ColorPicker` whose palette is open.

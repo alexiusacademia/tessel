@@ -412,14 +412,22 @@ impl Painter<'_> {
     fn paint_menu_list(&mut self, tree: &Node) {
         let Some(n) = super::controls::OPEN_MENU.get().and_then(|k| tree.find(k)) else { return };
         let Kind::Picker { selection, .. } = &n.kind else { return };
-        let (Some(first), Some(last)) = (n.layout.segments.first(), n.layout.segments.last()) else { return };
-        let r = Rect { x: first.x - 4.0, y: first.y - 4.0, w: first.w + 8.0, h: last.y + last.h - first.y + 8.0 };
+        let r = n.layout.panel;
+        if r.w <= 0.0 || r.h <= 0.0 {
+            return;
+        }
         self.fill(Rect { x: r.x, y: r.y + 3.0, ..r }.inset(-1.5), 9.5, Rgba([0, 0, 0, 26]));
         self.fill(r, 8.0, theme().popup);
-        self.stroke(r, 8.0, 1.0, theme().field_border);
+        // The options in view: a list taller than the window scrolls.
+        let inside = r.inset(4.0);
+        let t = self.t();
+        self.scene.push(FillRule::NonZero, 1.0, t, &rounded(inside, 0.0));
         let current = selection.locate();
         for (c, row) in n.children.iter().zip(&n.layout.segments) {
-            if self.ui.pointer.is_some_and(|(x, y)| row.contains(x, y)) {
+            if row.y + row.h < inside.y || row.y > inside.y + inside.h {
+                continue;
+            }
+            if self.ui.pointer.is_some_and(|(x, y)| row.contains(x, y) && inside.contains(x, y)) {
                 self.fill(*row, 5.0, theme().selection);
             }
             if c.mods.tag.as_ref().is_some_and(|t| t.equals(current)) {
@@ -428,6 +436,18 @@ impl Painter<'_> {
             }
             self.paint(c);
         }
+        self.scene.pop();
+        // More options above or below: a thin bar shows where these are.
+        let (first, last) = (n.layout.segments.first(), n.layout.segments.last());
+        if let (Some(first), Some(last)) = (first, last) {
+            let full = last.y + last.h - first.y;
+            if full > inside.h + 0.5 {
+                let h = (inside.h * inside.h / full).max(20.0);
+                let y = inside.y + (inside.y - first.y) / (full - inside.h) * (inside.h - h);
+                self.fill(Rect { x: r.x + r.w - 7.0, y, w: 4.0, h }, 2.0, theme().colors[theme::SECONDARY]);
+            }
+        }
+        self.stroke(r, 8.0, 1.0, theme().field_border);
     }
 
     /// Draws the view being dragged (`.draggable`) under the pointer, see-through.

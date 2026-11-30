@@ -307,7 +307,9 @@ Picker(selection: bind T, style: PickerStyle = .segmented, onChange: fn() = …,
 
 A control for choosing one of several options: a row of segments; with
 `style: .radio`, radio buttons one above the other; with `style: .menu`, a
-box with the chosen option that opens a list of them. Each view in the
+box with the chosen option that opens a list of them (under the box, or over
+it, or wherever it fits in the window; a list taller than the window scrolls,
+starting with the chosen option in view). Each view in the
 block is one option; give each option a [`.tag(value)`](/reference/modifiers/#tag).
 The option whose tag equals `selection` is highlighted, and clicking an option
 sets `selection` to its tag.

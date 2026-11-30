@@ -1172,7 +1172,9 @@ impl Layouter<'_> {
             }
             Kind::Picker { style: 2, selection, .. } => {
                 // Closed: the chosen option in the box. Open: all of them in a
-                // list under it (over it, without room), inside the window.
+                // list under it, or over it, or (without room for either)
+                // moved up as far as it must to be inside the window. A list
+                // taller than the window fills it, and scrolls (#92).
                 let current = selection.locate();
                 let chosen = n.children.iter().position(|c| c.mods.tag.as_ref().is_some_and(|t| t.equals(current)));
                 let open = super::controls::OPEN_MENU.get() == Some(n.key);
@@ -1180,15 +1182,50 @@ impl Layouter<'_> {
                 let row_h = n.children.iter().map(|c| c.layout.size.h).fold(MENU_ROW, f64::max) + 4.0;
                 let widest = n.children.iter().map(|c| c.layout.size.w).fold(0.0, f64::max);
                 let list_w = (widest + 2.0 * MENU_PAD + MENU_CHECK).max(content.w);
-                let list_h = row_h * n.children.len() as f64 + 8.0;
+                let full_h = row_h * n.children.len() as f64 + 8.0;
+                let room = (window.h - 8.0).max(row_h + 8.0);
+                let list_h = full_h.min(room);
                 let below = content.y + content.h + 4.0;
-                let list_y = if below + list_h <= window.h - 4.0 || content.y - 4.0 - list_h < 4.0 { below } else { content.y - 4.0 - list_h };
+                let above = content.y - 4.0 - list_h;
+                let list_y = if below + list_h <= window.h - 4.0 {
+                    below
+                } else if above >= 4.0 {
+                    above
+                } else {
+                    window.h - 4.0 - list_h
+                };
+                // (Inside the window even when the box is partly out of it.)
+                let list_y = list_y.min(window.h - 4.0 - list_h).max(4.0);
                 let list_x = content.x.min(window.w - list_w - 4.0).max(4.0);
+                // How far it's scrolled: at first, with the chosen option in
+                // the middle; later as the wheel left it, but with a newly
+                // chosen option brought into view.
+                let most = full_h - list_h;
+                let scroll = if open && most > 0.0 {
+                    let (key, was, was_chosen) = super::controls::MENU_SCROLL.get();
+                    let row_top = |i: usize| i as f64 * row_h;
+                    let s = match chosen {
+                        Some(i) if key != n.key => row_top(i) - (list_h - 8.0 - row_h) / 2.0,
+                        Some(i) if was_chosen != Some(i) => was.clamp(row_top(i) + row_h - (list_h - 8.0), row_top(i)),
+                        _ if key != n.key => 0.0,
+                        _ => was,
+                    };
+                    let s = s.clamp(0.0, most);
+                    super::controls::MENU_SCROLL.set((n.key, s, chosen));
+                    s
+                } else {
+                    0.0
+                };
+                if !open && super::controls::MENU_SCROLL.get().0 == n.key {
+                    // (Opened again, it starts with the chosen option in view.)
+                    super::controls::MENU_SCROLL.set((0, 0.0, None));
+                }
+                n.layout.panel = if open { Rect { x: list_x, y: list_y, w: list_w, h: list_h } } else { Rect::default() };
                 let mut segments = Vec::new();
                 for (i, c) in n.children.iter_mut().enumerate() {
                     let s = c.layout.size;
                     let r = if open {
-                        let row = Rect { x: list_x + 4.0, y: list_y + 4.0 + i as f64 * row_h, w: list_w - 8.0, h: row_h };
+                        let row = Rect { x: list_x + 4.0, y: list_y + 4.0 + i as f64 * row_h - scroll, w: list_w - 8.0, h: row_h };
                         segments.push(row);
                         Rect { x: row.x + MENU_CHECK, y: row.y + (row_h - s.h) / 2.0, w: s.w, h: s.h }
                     } else if Some(i) == chosen {

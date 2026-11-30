@@ -1,0 +1,16 @@
+// A menu picker's list taller than the window fills it and scrolls (#92):
+// it opens with the chosen option in view, the wheel scrolls it as far as
+// its first or last option, and only the options in view take clicks.
+
+app MenuScroll(width: 400, height: 300) {
+    state pick = 9
+
+    VStack {
+        Picker(selection: pick, style: .menu) {
+            for i in 0..30 {
+                Text("Option {i}").tag(i)
+            }
+        }
+        Text("picked {pick}")
+    }
+}

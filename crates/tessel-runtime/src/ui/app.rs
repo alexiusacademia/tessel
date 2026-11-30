@@ -3638,8 +3638,11 @@ impl App {
         }
         // An open menu picker's list is over everything else.
         if let Some(n) = super::controls::OPEN_MENU.get().and_then(|k| self.node(k)) {
-            if let Some(i) = n.layout.segments.iter().position(|s| s.contains(x, y)) {
-                return Some(Hit::Segment(n.key, i));
+            // (Only the options in view: a long list scrolls in its frame.)
+            if n.layout.panel.contains(x, y) {
+                if let Some(i) = n.layout.segments.iter().position(|s| s.contains(x, y)) {
+                    return Some(Hit::Segment(n.key, i));
+                }
             }
         }
         // An open color picker's palette is over everything else.
@@ -3727,7 +3730,7 @@ impl App {
         // (an open ribbon panel, menu picker list or color palette), else
         // the popover or sheet on top, else the window.
         let group = super::controls::OPEN_GROUP.get().and_then(|k| self.node(k)).filter(|n| n.layout.collapsed && n.layout.panel.contains(x, y));
-        let in_menu = super::controls::OPEN_MENU.get().and_then(|k| self.node(k)).is_some_and(|n| n.layout.segments.iter().any(|s| s.contains(x, y)));
+        let in_menu = super::controls::OPEN_MENU.get().and_then(|k| self.node(k)).is_some_and(|n| n.layout.panel.contains(x, y));
         let palette = self.palette().filter(|p| p.layout.rect.contains(x, y));
         let (roots, over): (&[Node], bool) = match (group, in_menu, palette, self.point_root(x, y)) {
             (Some(n), ..) => (n.visible_children(), true),
@@ -5754,6 +5757,18 @@ impl App {
     /// Scrolls the view under (x, y) by (dx, dy): as far as its content
     /// goes. A view with `.onPointer` is told of the scroll instead.
     fn scroll(&mut self, x: f64, y: f64, dx: f64, dy: f64, mods: Mods) {
+        // An open menu picker's list taller than the window scrolls itself
+        // (layout keeps it in its range).
+        if let Some(n) = super::controls::OPEN_MENU.get().and_then(|k| self.node(k)) {
+            if n.layout.panel.contains(x, y) {
+                let (key, at, chosen) = super::controls::MENU_SCROLL.get();
+                if key == n.key {
+                    super::controls::MENU_SCROLL.set((key, at + dy, chosen));
+                    self.dirty = true;
+                }
+                return;
+            }
+        }
         let Some((key, pointer)) = self.wheel_target(x, y, dx, dy) else { return };
         if pointer {
             self.pointer(key, SCROLL, (x, y), (dx, dy), 0, 0, mods);

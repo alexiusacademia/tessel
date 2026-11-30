@@ -1,0 +1,19 @@
+// A menu picker's list with no room under its box, nor over it, moves up
+// until it's inside the window, like a system pop-up menu (#92): its last
+// option is just above the window's bottom edge, where it can be clicked.
+
+app MenuFit(width: 1000, height: 720) {
+    state pick = 0
+
+    VStack {
+        Spacer().frame(height: 380)
+        Picker(selection: pick, style: .menu) {
+            for i in 0..18 {
+                Text("Option {i}").tag(i)
+            }
+        }
+        .frame(width: 200)
+        Text("picked {pick}")
+        Spacer()
+    }
+}

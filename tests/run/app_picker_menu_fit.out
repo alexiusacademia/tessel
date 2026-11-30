@@ -1,0 +1,25 @@
+Root
+  View
+    VStack
+      Spacer
+      Picker menu
+        Text "Option 0"
+        Text "Option 1"
+        Text "Option 2"
+        Text "Option 3"
+        Text "Option 4"
+        Text "Option 5"
+        Text "Option 6"
+        Text "Option 7"
+        Text "Option 8"
+        Text "Option 9"
+        Text "Option 10"
+        Text "Option 11"
+        Text "Option 12"
+        Text "Option 13"
+        Text "Option 14"
+        Text "Option 15"
+        Text "Option 16"
+        Text "Option 17"
+      Text "picked 17"
+      Spacer
