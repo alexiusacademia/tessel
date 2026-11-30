@@ -264,6 +264,20 @@ fn fire_timers() -> bool {
     fired
 }
 
+/// Runs the timers that are due, for a window: returns whether their
+/// blocks changed some view's `state`, so the window must be built again.
+/// A timer that only looks (polling, a tick with nothing to do) doesn't
+/// rebuild and redraw the window (#93).
+fn fire_timers_for_ui() -> bool {
+    let t = now();
+    if !TIMERS.with(|timers| timers.borrow().iter().any(|x| x.due <= t)) {
+        return false;
+    }
+    let before = super::StateSnapshot::take();
+    fire_timers();
+    before.changed()
+}
+
 fn next_timer() -> Option<f64> {
     TIMERS.with(|t| t.borrow().iter().map(|x| x.due).fold(None, |m: Option<f64>, d| Some(m.map_or(d, |m| m.min(d)))))
 }
@@ -6904,7 +6918,7 @@ fn script_steps(app: &mut App, script: &str) -> i32 {
                         eprintln!("script: `{label}` never appeared");
                         return 2;
                     }
-                    if deliver_background() | fire_timers() {
+                    if deliver_background() | fire_timers_for_ui() {
                         app.dirty = true;
                     } else if !anything_running() {
                         // Nothing to wait for but timers: on to the next one.
@@ -6948,7 +6962,7 @@ fn script_steps(app: &mut App, script: &str) -> i32 {
                 // what its results start does (#52).
                 while let Some(t) = next_timer().filter(|t| *t <= end) {
                     set_script_clock(t);
-                    if fire_timers() {
+                    if fire_timers_for_ui() {
                         app.dirty = true;
                         app.update();
                     }
@@ -8553,7 +8567,7 @@ impl ApplicationHandler for WindowApp {
         if self.take_shell_events() | deliver_background_and_rearm() {
             self.app.dirty = true;
         }
-        if fire_timers() {
+        if fire_timers_for_ui() {
             self.app.dirty = true;
         }
         // Sounds and videos playing: the next picture, soon.

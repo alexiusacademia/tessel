@@ -663,6 +663,13 @@ pub extern "C" fn tsl_str_from_bool(b: bool) -> *mut Str {
     str_new(if b { "true" } else { "false" })
 }
 
+/// Whether `n` bytes at `a` and `b` are the same (see the compiler's
+/// `same_helper`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tsl_same_bytes(a: *const u8, b: *const u8, n: i64) -> bool {
+    unsafe { std::slice::from_raw_parts(a, n as usize) == std::slice::from_raw_parts(b, n as usize) }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tsl_str_eq(a: *const Str, b: *const Str) -> bool {
     unsafe { str_text(a) == str_text(b) }

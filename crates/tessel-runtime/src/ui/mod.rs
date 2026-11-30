@@ -1051,6 +1051,69 @@ struct ViewState {
     seen: u64,
     /// What the record's memory holds (see `tsl_ui_view_begin`).
     layout: u64,
+    /// How to tell whether its `state` changed (null: it has none).
+    state: *const StateInfo,
+}
+
+/// What the program tells of a view's `state` (the first fields of its
+/// record): how many bytes they take, how to retain and release a copy of
+/// them, and whether a copy (`a`) is still what the record holds (`b`).
+#[repr(C)]
+pub struct StateInfo {
+    size: i64,
+    retain: unsafe extern "C" fn(*mut u8),
+    release: unsafe extern "C" fn(*mut u8),
+    same: unsafe extern "C" fn(*const u8, *const u8) -> bool,
+}
+
+/// A copy of every view's `state`, to tell afterwards whether something
+/// changed any (see `changed`). It shares the state's lists and strings,
+/// which a change copies first, so taking it is cheap.
+pub(crate) struct StateSnapshot {
+    copies: HashMap<u64, (Vec<u8>, *const StateInfo)>,
+}
+
+impl StateSnapshot {
+    pub(crate) fn take() -> StateSnapshot {
+        let copies = STATES.with(|s| {
+            s.borrow()
+                .iter()
+                .filter(|(_, v)| !v.state.is_null())
+                .map(|(&key, v)| {
+                    let info = unsafe { &*v.state };
+                    let data = unsafe { (v.record as *const u8).add(crate::BOX_DATA) };
+                    let mut bytes = unsafe { std::slice::from_raw_parts(data, info.size as usize) }.to_vec();
+                    unsafe { (info.retain)(bytes.as_mut_ptr()) };
+                    (key, (bytes, v.state))
+                })
+                .collect()
+        });
+        StateSnapshot { copies }
+    }
+
+    /// Whether any view's state is different now, or views came or went.
+    pub(crate) fn changed(&self) -> bool {
+        STATES.with(|s| {
+            let s = s.borrow();
+            let now = s.values().filter(|v| !v.state.is_null()).count();
+            now != self.copies.len()
+                || s.iter().filter(|(_, v)| !v.state.is_null()).any(|(key, v)| match self.copies.get(key) {
+                    Some((bytes, info)) if *info == v.state => {
+                        let data = unsafe { (v.record as *const u8).add(crate::BOX_DATA) };
+                        !unsafe { ((**info).same)(bytes.as_ptr(), data) }
+                    }
+                    _ => true,
+                })
+        })
+    }
+}
+
+impl Drop for StateSnapshot {
+    fn drop(&mut self) {
+        for (bytes, info) in self.copies.values_mut() {
+            unsafe { ((**info).release)(bytes.as_mut_ptr()) };
+        }
+    }
 }
 
 thread_local! {
@@ -1859,7 +1922,13 @@ pub extern "C" fn tsl_ui_end() {
 /// the new code keeps other state in the view, the view starts afresh,
 /// rather than read the old record as something it isn't.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tsl_ui_view_begin(view_id: u64, ty: *const TslType, layout: u64, fresh: *mut u8) -> *mut u8 {
+pub unsafe extern "C" fn tsl_ui_view_begin(
+    view_id: u64,
+    ty: *const TslType,
+    layout: u64,
+    fresh: *mut u8,
+    state: *const StateInfo,
+) -> *mut u8 {
     let mut key = 0;
     with_builder(|b| {
         b.begin(Kind::Group, view_id);
@@ -1884,9 +1953,10 @@ pub unsafe extern "C" fn tsl_ui_view_begin(view_id: u64, ty: *const TslType, lay
         let mut s = s.borrow_mut();
         let entry = s.entry(key).or_insert_with(|| {
             unsafe { *fresh = 1 };
-            ViewState { record: unsafe { crate::tsl_box_new(ty) }, seen: generation, layout }
+            ViewState { record: unsafe { crate::tsl_box_new(ty) }, seen: generation, layout, state }
         });
         entry.seen = generation;
+        entry.state = state;
         entry.record
     });
     unsafe { (record as *mut u8).add(crate::BOX_DATA) }

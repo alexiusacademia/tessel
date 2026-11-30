@@ -1,0 +1,50 @@
+// A timer whose block changes no view's `state` doesn't rebuild (and
+// redraw) the window: polling costs nothing while nothing changes (#93).
+// Setting state to the value it has is no change either, for a number, a
+// struct with a list in it, or a list made again. A real change rebuilds.
+
+struct Spot {
+    name: String
+    points: [Int]
+}
+
+fn built(_ n: Int) -> Int {
+    print("built with n = {n}")
+    return n
+}
+
+view Poller(n: bind Int) {
+    state polls = 0
+    Text("polled")
+        .onAppear {
+            // Looks, and sets things to what they are.
+            every(seconds: 1.0) {
+                let seen = n
+                n = seen
+            }
+        }
+}
+
+app TimerIdle(width: 300, height: 200) {
+    state n = 0
+    state spot = Spot(name: "a", points: [1, 2, 3])
+    state names = ["x", "y"]
+    let shown = built(n)
+    VStack {
+        Text("n {shown} {spot.name} {names.count}")
+        Poller(n: n)
+    }
+    .onAppear {
+        every(seconds: 1.0) {
+            spot.name = "a"
+            spot.points = [1, 2, 3]
+            names = ["x", "y"]
+        }
+        // A change, at 2.5 seconds.
+        every(seconds: 2.5) {
+            if n == 0 {
+                n += 1
+            }
+        }
+    }
+}

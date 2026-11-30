@@ -1,0 +1,9 @@
+built with n = 0
+built with n = 0
+built with n = 1
+Root
+  View
+    VStack
+      Text "n 1 a 2"
+      View
+        Text "polled"

@@ -3310,6 +3310,10 @@ app Clock {
 }
 ```
 
+In an app, the window is updated after `action` runs only if it changed some
+view's `state`, as the clock above does once a second. A run that changes
+nothing (a check that finds nothing new) costs no redraw.
+
 ### stopTimer
 
 ```text

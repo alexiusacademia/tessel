@@ -169,10 +169,14 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
         // Open the view instance and get its state record.
         let (st, fields) = self.records[name].clone();
         let info = if fields.is_empty() { self.ptr_ty().const_null() } else { self.record_info(name) };
+        let state = if self.state_count(name) == 0 { self.ptr_ty().const_null() } else { self.state_info(name) };
         let fresh = self.alloca(self.i8().into(), "fresh");
         let id = self.i64().const_int(view_id(name), false);
         let layout = self.i64().const_int(self.record_layout(name), false);
-        let data = self.call_rt("tsl_ui_view_begin", &[id.into(), info.into(), layout.into(), fresh.into()]).unwrap().into_pointer_value();
+        let data = self
+            .call_rt("tsl_ui_view_begin", &[id.into(), info.into(), layout.into(), fresh.into(), state.into()])
+            .unwrap()
+            .into_pointer_value();
         self.stack.last_mut().unwrap().record = Some(Record { data, ty: st, view: name.to_string() });
         for v in self.view_vars(name) {
             self.push_var(v);
@@ -317,6 +321,70 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             p.const_null().into(),
             p.const_null().into(),
             p.const_null().into(),
+        ]));
+        g.as_pointer_value()
+    }
+
+    /// What the runtime needs to tell whether a view's `state` changed (a
+    /// `StateInfo`): how many bytes of its record the state takes (its
+    /// first fields), how to retain and release them in a copy, and
+    /// whether a copy is still the same (see `same_helper`). A timer's
+    /// block redraws the window only when it changed some view's state.
+    fn state_info(&mut self, view: &str) -> PointerValue<'ctx> {
+        let (st, fields) = self.records[view].clone();
+        let n = self.state_count(view);
+        let size = if n < fields.len() { self.td.offset_of_element(&st, n as u32).unwrap() } else { self.td.get_abi_size(&st) };
+        let state: Vec<Ty> = fields[..n].to_vec();
+        let p = self.ptr_ty();
+        let rc = |g: &mut Self, retain: bool| {
+            let f = g.module.add_function(
+                &format!("tsl_h_state_{}_{view}", if retain { "retain" } else { "release" }),
+                g.ctx.void_type().fn_type(&[p.into()], false),
+                Some(Linkage::Internal),
+            );
+            let state = state.clone();
+            g.in_helper(f, |g| {
+                let a = f.get_nth_param(0).unwrap().into_pointer_value();
+                for (i, t) in state.iter().enumerate() {
+                    let fp = g.b.build_struct_gep(st, a, i as u32, "").unwrap();
+                    let v = g.load(t, fp);
+                    g.rc(v, t, retain);
+                }
+                g.b.build_return(None).unwrap();
+            });
+            f
+        };
+        let (retain, release) = (rc(self, true), rc(self, false));
+        let same = self.module.add_function(
+            &format!("tsl_h_state_same_{view}"),
+            self.i8().fn_type(&[p.into(), p.into()], false),
+            Some(Linkage::Internal),
+        );
+        let helpers: Vec<_> = state.iter().map(|t| self.llty(t).map(|_| self.same_helper(t))).collect();
+        self.in_helper(same, |g| {
+            let (a, b) = (same.get_nth_param(0).unwrap().into_pointer_value(), same.get_nth_param(1).unwrap().into_pointer_value());
+            let mut all = g.ctx.bool_type().const_int(1, false);
+            for (i, h) in helpers.iter().enumerate() {
+                let Some(h) = h else { continue };
+                let ap = g.b.build_struct_gep(st, a, i as u32, "").unwrap();
+                let bp = g.b.build_struct_gep(st, b, i as u32, "").unwrap();
+                let r = g.b.build_call(*h, &[ap.into(), bp.into()], "").unwrap().try_as_basic_value().basic().unwrap();
+                let r = g.b.build_int_compare(IntPredicate::NE, r.into_int_value(), g.i8().const_zero(), "").unwrap();
+                all = g.b.build_and(all, r, "").unwrap();
+            }
+            let r = g.to_c_bool(all);
+            g.b.build_return(Some(&r)).unwrap();
+        });
+        let i = self.i64();
+        let ty = self.ctx.struct_type(&[i.into(), p.into(), p.into(), p.into()], false);
+        let g = self.module.add_global(ty, None, &format!("tsl_t_stateinfo_{view}"));
+        g.set_linkage(Linkage::Private);
+        g.set_constant(true);
+        g.set_initializer(&ty.const_named_struct(&[
+            i.const_int(size, false).into(),
+            retain.as_global_value().as_pointer_value().into(),
+            release.as_global_value().as_pointer_value().into(),
+            same.as_global_value().as_pointer_value().into(),
         ]));
         g.as_pointer_value()
     }

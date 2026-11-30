@@ -1862,7 +1862,8 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             "tsl_ui_begin_window" => (vec![p, p, p, f64t, f64t], Some(i8t)),
             "tsl_ui_on_open_file" | "tsl_ui_on_close_request" => (vec![p, p], None),
             "tsl_ui_canvas" | "tsl_ui_scene3d" => (vec![p, p, i8t, i], None),
-            "tsl_ui_view_begin" => (vec![i, p, i, p], Some(p)),
+            "tsl_ui_view_begin" => (vec![i, p, i, p, p], Some(p)),
+            "tsl_same_bytes" => (vec![p, p, i], Some(i8t)),
             "tsl_ui_opacity" => (vec![f64t], None),
             "tsl_ui_animation" => (vec![f64t, i32t], None),
             "tsl_ui_padding" => (vec![f64t, f64t, f64t, f64t], None),
@@ -2321,6 +2322,95 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             g.b.build_return(Some(&r)).unwrap();
         });
         f
+    }
+
+    /// `i8 helper(ptr a, ptr b)`: is the value at `b` still the one at `a`?
+    /// For telling whether a view's state changed (see `state_info`), where
+    /// `a` is a copy kept from before, sharing its lists and strings: one
+    /// that wasn't changed since is the same object (a change copies a
+    /// shared one first), so equal bytes are enough. Otherwise a struct is
+    /// compared field by field, so an unchanged list in it costs nothing,
+    /// and other values with `==`. Values that can't be compared (closures,
+    /// handles) are unchanged only with equal bytes.
+    fn same_helper(&mut self, t: &Ty) -> FunctionValue<'ctx> {
+        let name = format!("tsl_h_same_{}", self.key(t));
+        if let Some(f) = self.helpers.get(&name) {
+            return *f;
+        }
+        let p = self.ptr_ty();
+        let f = self.module.add_function(&name, self.i8().fn_type(&[p.into(), p.into()], false), Some(Linkage::Internal));
+        self.helpers.insert(name, f);
+        let fields: Option<(usize, Vec<Ty>)> = match t {
+            Ty::Struct(id) => Some((*id, self.checked.structs[*id].fields.iter().map(|f| f.ty.clone()).collect())),
+            _ => None,
+        };
+        let size = self.llty(t).map_or(0, |lt| self.td.get_abi_size(&lt));
+        let eq = (fields.is_none() && self.deep_equatable(t, &mut Vec::new())).then(|| self.eq_helper(t));
+        self.in_helper(f, |g| {
+            let (a, b) = (f.get_nth_param(0).unwrap().into_pointer_value(), f.get_nth_param(1).unwrap().into_pointer_value());
+            let yes = g.i8().const_int(1, false);
+            match fields {
+                Some((id, fields)) => {
+                    let st = g.struct_ty(id);
+                    let mut all = g.ctx.bool_type().const_int(1, false);
+                    for (i, ft) in fields.iter().enumerate() {
+                        if g.llty(ft).is_none() {
+                            continue;
+                        }
+                        let h = g.same_helper(ft);
+                        let ap = g.b.build_struct_gep(st, a, i as u32, "").unwrap();
+                        let bp = g.b.build_struct_gep(st, b, i as u32, "").unwrap();
+                        let r = g.b.build_call(h, &[ap.into(), bp.into()], "").unwrap().try_as_basic_value().basic().unwrap();
+                        let r = g.b.build_int_compare(IntPredicate::NE, r.into_int_value(), g.i8().const_zero(), "").unwrap();
+                        all = g.b.build_and(all, r, "").unwrap();
+                    }
+                    let r = g.to_c_bool(all);
+                    g.b.build_return(Some(&r)).unwrap();
+                }
+                None => {
+                    let n = g.i64().const_int(size, false);
+                    let same = g.call_rt("tsl_same_bytes", &[a.into(), b.into(), n.into()]).unwrap().into_int_value();
+                    let same = g.b.build_int_compare(IntPredicate::NE, same, g.i8().const_zero(), "").unwrap();
+                    match eq {
+                        Some(eq) => {
+                            let (done, compare) = (g.block_named("same"), g.block_named("compare"));
+                            g.b.build_conditional_branch(same, done, compare).unwrap();
+                            g.b.position_at_end(done);
+                            g.b.build_return(Some(&yes)).unwrap();
+                            g.b.position_at_end(compare);
+                            let r = g.b.build_call(eq, &[a.into(), b.into()], "").unwrap().try_as_basic_value().basic().unwrap();
+                            g.b.build_return(Some(&r)).unwrap();
+                        }
+                        None => {
+                            let r = g.to_c_bool(same);
+                            g.b.build_return(Some(&r)).unwrap();
+                        }
+                    }
+                }
+            }
+        });
+        f
+    }
+
+    /// Whether values of type `t` can be compared with `==` all the way
+    /// down (no closures or handles in them). `seen`: the structs and enums
+    /// being looked into, which may hold themselves (`children: [Item]`).
+    fn deep_equatable(&self, t: &Ty, seen: &mut Vec<Ty>) -> bool {
+        match t {
+            Ty::Int | Ty::Float | Ty::Float32 | Ty::Bool | Ty::Str | Ty::Data => true,
+            Ty::List(e) | Ty::Opt(e) | Ty::Set(e) => self.deep_equatable(e, seen),
+            Ty::Dict(k, v) => self.deep_equatable(k, seen) && self.deep_equatable(v, seen),
+            Ty::Struct(_) | Ty::Enum(_) if seen.contains(t) => true,
+            Ty::Struct(id) => {
+                seen.push(t.clone());
+                self.checked.structs[*id].fields.iter().all(|f| self.deep_equatable(&f.ty, seen))
+            }
+            Ty::Enum(id) => {
+                seen.push(t.clone());
+                self.checked.enums[*id].cases.iter().all(|c| c.fields.iter().all(|f| self.deep_equatable(&f.ty, seen)))
+            }
+            _ => false,
+        }
     }
 
     fn hash_helper(&mut self, t: &Ty) -> PointerValue<'ctx> {

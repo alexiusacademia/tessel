@@ -628,7 +628,14 @@ app Stopwatch(width: 300, height: 180) {
 ```
 
 The first run is one interval after `every` is called. The block can also
-stop its own timer, once it has done its job. A timer started in a view's
+stop its own timer, once it has done its job.
+
+The window is updated after a timer's block only when the block changed some
+view's `state` (setting a value to what it already is isn't a change). So a
+timer that checks for something often costs almost nothing while there's
+nothing new. What the window shows must come from `state`: a block that only
+reads the clock, a file or a [`Shared`](/reference/stdlib/#shared) value
+changes nothing, so put what it finds in a `state` value. A timer started in a view's
 `.onAppear` is stopped in its `.onDisappear` (see
 [Apps and views](/ui/apps-views/#running-code-when-a-view-disappears)):
 otherwise it runs on after the view has gone.
