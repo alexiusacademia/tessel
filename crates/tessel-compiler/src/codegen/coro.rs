@@ -545,6 +545,10 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
         let site = self.awaits.last().expect("an awaited call");
         assert!(site.func == self.func(), "a continuation outside its function");
         let result = site.result.unwrap_or_else(|| self.ptr_ty().const_null());
+        // The call's other arguments are evaluated by now, and one of them
+        // may have waited itself (`await f(x: await g())`), which leaves the
+        // state at "called"; this call hasn't even been made yet.
+        self.b.build_store(c.state, self.i8().const_zero()).unwrap();
         let info = self.continuation_info();
         let bx = self.call_rt("tsl_box_new", &[info.into()]).unwrap().into_pointer_value();
         let (data, st) = (self.box_data(bx), self.continuation_ty());

@@ -1,0 +1,76 @@
+// An `await` in the arguments of an awaited call: the inner one goes on
+// before the outer call is made, and the outer one still waits for its
+// own block (it used to see the inner one's result as its own, and go on
+// at once with nothing).
+
+async fn two() -> Int {
+    await after(seconds: 0.002)
+    2
+}
+
+async fn word(_ s: String) -> String {
+    await after(seconds: 0.001)
+    s
+}
+
+// A function that ends with a completion block, called back later.
+fn later(_ a: Int, _ b: Int, done: fn(Int)) {
+    after(seconds: 0.002) {
+        done(a * 10 + b)
+    }
+}
+
+// One that calls back at once.
+fn atOnce(_ a: Int, done: fn(Int)) {
+    done(a + 100)
+}
+
+async fn add(_ a: Int, _ b: Int) -> Int {
+    await after(seconds: 0.001)
+    a + b
+}
+
+async fn total(_ xs: [Int]) -> Int {
+    await after(seconds: 0.001)
+    var t = 0
+    for x in xs {
+        t += x
+    }
+    t
+}
+
+async fn lookup(_ d: [String: Int], _ key: String) -> Int {
+    await after(seconds: 0.001)
+    d[key] ?? -1
+}
+
+struct Counter {
+    base: Int
+
+    fn plus(_ n: Int, done: fn(Int)) {
+        let b = base
+        after(seconds: 0.001) {
+            done(b + n)
+        }
+    }
+}
+
+async fn main() {
+    print(await later(1, await two()))
+    print(await add(await two(), await add(await two(), 3)))
+    print(await atOnce(await two()))
+    print(await later(await atOnce(await two()), 5))
+    print(await total([1, await two(), 3, await two()]))
+    print(await lookup(["a": await two(), "b": 7], await word("a")))
+    // The receiver waits too.
+    print(await Counter(base: await add(999, 1)).plus(await two()))
+    // A built-in that ends with a block.
+    await after(seconds: Float(await two()) / 1000.0)
+    print("after")
+    // Again in a loop, so a state left over from one round can't help the next.
+    var sum = 0
+    for i in 0..20 {
+        sum += await add(i, await add(await two(), i))
+    }
+    print(sum)
+}

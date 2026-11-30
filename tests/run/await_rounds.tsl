@@ -1,0 +1,42 @@
+// A block that waits and then starts itself again, sixteen at a time,
+// keeping what each round gives: thousands of rounds, each its own wait.
+// (A block that names itself is a cycle, kept alive by itself; it's let go
+// at the end, with what it captured.)
+
+async fn work(_ i: Int) -> String {
+    await after(seconds: 0.0)
+    "item {i}"
+}
+
+fn run(_ n: Int, done: fn([String: String])) {
+    var texts: [String: String] = [:]
+    var next = 0
+    var finished = 0
+    var start: fn() = {}
+    start = {
+        if next >= n {
+            return
+        }
+        let at = next
+        next += 1
+        let text = await work(at)
+        texts["{at}"] = text
+        finished += 1
+        if finished == n {
+            start = {}
+            done(texts)
+        } else {
+            start()
+        }
+    }
+    for _ in 0..16 {
+        start()
+    }
+}
+
+async fn main() {
+    let texts = await run(5000)
+    print(texts.count)
+    print(texts["0"] ?? "")
+    print(texts["4999"] ?? "")
+}
