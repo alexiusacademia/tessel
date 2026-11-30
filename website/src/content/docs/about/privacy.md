@@ -1,6 +1,6 @@
 ---
 title: Privacy
-description: What Tessel reports about its installations, and the ads on this website.
+description: What Tessel reports about its installations, the page views it counts, and the ads on this website.
 ---
 
 ## Tessel itself
@@ -23,5 +23,15 @@ You can turn off personalised ads in [My Ad Center](https://myadcenter.google.co
 or block the cookies in your browser; the website works the same without
 them.
 
-The website has no analytics of its own. Like any website, its host keeps
-ordinary server logs.
+## Page views
+
+To know which pages are read, each page sends a short note to
+`stats.syncster.dev` when it opens: the page's address, the site that sent
+you here, the width of the screen, whether you're on a phone or a computer,
+and the country your address is in. No cookie is set and the address itself
+isn't kept; visits on the same day are told apart by a code that changes
+every day and can't be turned back into who you are. If your browser asks
+sites not to track you (Do Not Track or Global Privacy Control), nothing is
+sent.
+
+Like any website, its host also keeps ordinary server logs.

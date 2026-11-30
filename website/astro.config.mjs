@@ -27,6 +27,9 @@ export default defineConfig({
 						crossorigin: 'anonymous',
 					},
 				},
+				// Counts page views on stats.syncster.dev: no cookie, no address kept
+				// (see the Privacy page).
+				{ tag: 'script', attrs: { src: 'https://stats.syncster.dev/hit.js', defer: true } },
 			],
 			expressiveCode: {
 				shiki: { langs: [{ ...tessel, name: 'tessel', aliases: ['tsl'] }] },
