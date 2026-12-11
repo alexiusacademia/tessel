@@ -33,6 +33,7 @@ app Main(documentTypes: ["gpkg", ".shp"]) { // error: `.shp` isn't a file extens
     }
     Window("Table", isOpen: name) { Text("rows") } // error: expected `Bool`
     Window("Table") { Text("rows") } // error: `Window` is missing `isOpen:`
+    Window("Table", isOpen: open, autosave: true) { Text("rows") } // error: expected `String`
 }
 
 fn stop() {

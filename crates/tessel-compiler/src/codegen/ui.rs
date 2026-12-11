@@ -421,6 +421,12 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             Some(a) => self.expr_as(&a.value, &builtins::Builtins::standard().appearance).unwrap(),
             None => self.ctx.i32_type().const_zero().into(),
         };
+        // `autosave: true`: the main window remembers its frame.
+        if let Some(a) = arg("autosave") {
+            let on = self.expr_as(&a.value, &Ty::Bool).unwrap().into_int_value();
+            let on = self.to_c_bool(on);
+            self.call_rt("tsl_ui_autosave", &[on]);
+        }
         let root = self.view_builds[&app.name.name].as_global_value().as_pointer_value();
         let null = self.ptr_ty().const_null();
         if self.hot.is_some() {
@@ -1251,10 +1257,16 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
                     Some(x) => self.expr_as(x, &Ty::Float).unwrap(),
                     None => f64t.const_float(360.0).into(),
                 };
-                let open = self.call_rt("tsl_ui_begin_window", &[title, f, env, w, h]).unwrap();
+                // `autosave:` (empty: the window doesn't remember its frame).
+                let autosave = match a(4) {
+                    Some(x) => self.expr_as(x, &Ty::Str).unwrap(),
+                    None => self.str_lit("").into(),
+                };
+                let open = self.call_rt("tsl_ui_begin_window", &[title, f, env, w, h, autosave]).unwrap();
                 self.release(title, &Ty::Str);
+                self.release(autosave, &Ty::Str);
                 // Only an open window's content is built.
-                self.content_if(open, a(4).unwrap(), "tsl_ui_end_window");
+                self.content_if(open, a(5).unwrap(), "tsl_ui_end_window");
             }
             _ => unreachable!("built-in view {name}"),
         }

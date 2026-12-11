@@ -480,6 +480,7 @@ impl Builtins {
                 P::new("isOpen", Ty::Bool).bind(),
                 P::new("width", Ty::Float).default(),
                 P::new("height", Ty::Float).default(),
+                P::new("autosave", Ty::Str).default(),
                 content(),
             ],
             _ => return None,

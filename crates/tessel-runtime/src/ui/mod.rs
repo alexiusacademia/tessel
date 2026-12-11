@@ -30,6 +30,7 @@ mod print;
 mod text;
 mod tray;
 mod desktop;
+mod frames;
 pub(crate) mod media;
 #[cfg(target_os = "linux")]
 mod gstreamer;
@@ -363,7 +364,8 @@ pub enum Kind {
     Popover { anchor: u64, edge: u8, presented: Callback },
     /// `Window("Title", isOpen:width:height:) { … }`: another window. It's
     /// the root of its own tree (see `build`).
-    Window { title: String, is_open: Callback, width: f64, height: f64 },
+    /// `autosave:` names it to remember its frame by (empty: it doesn't).
+    Window { title: String, is_open: Callback, width: f64, height: f64, autosave: String },
     /// `Ribbon(selection:) { tabs }`: a row of tabs (its children, which are
     /// `RibbonTab`s) over the selected tab's groups. `selection` locates the
     /// title of the tab that's selected.
@@ -1720,11 +1722,13 @@ pub extern "C" fn tsl_ui_end_popover() {
     });
 }
 
-/// `Window(title, isOpen:width:height:) { … }`. Returns whether it's open:
-/// only then is its content built, and closed with `tsl_ui_end_window`.
+/// `Window(title, isOpen:width:height:autosave:) { … }`. Returns whether
+/// it's open: only then is its content built, and closed with
+/// `tsl_ui_end_window`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tsl_ui_begin_window(title: *const Str, f: *const c_void, env: *mut Header, width: f64, height: f64) -> u8 {
+pub unsafe extern "C" fn tsl_ui_begin_window(title: *const Str, f: *const c_void, env: *mut Header, width: f64, height: f64, autosave: *const Str) -> u8 {
     let title = unsafe { text_of(title) };
+    let autosave = unsafe { text_of(autosave) };
     let is_open = Callback::new(f, env);
     let mut shown = 0;
     with_builder(|b| {
@@ -1733,7 +1737,7 @@ pub unsafe extern "C" fn tsl_ui_begin_window(title: *const Str, f: *const c_void
             return;
         }
         let key = hash_key(("window", b.window_count));
-        b.begin_keyed(Kind::Window { title, is_open, width: width.max(1.0), height: height.max(1.0) }, key);
+        b.begin_keyed(Kind::Window { title, is_open, width: width.max(1.0), height: height.max(1.0), autosave }, key);
         b.overlays.push(Vec::new());
         shown = 1;
     });

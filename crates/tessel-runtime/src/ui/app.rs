@@ -671,6 +671,43 @@ thread_local! {
     static RUNNING: Cell<bool> = const { Cell::new(false) };
     /// A reloaded program's root view, until the app takes it.
     static NEW_ROOT: RefCell<Option<Callback>> = const { RefCell::new(None) };
+    /// `app(…, autosave: true)`: the main window remembers its frame.
+    static MAIN_AUTOSAVE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The screens, the main one first.
+fn monitors(event_loop: &ActiveEventLoop) -> Vec<super::frames::Monitor> {
+    let primary = event_loop.primary_monitor();
+    let mut all: Vec<_> = event_loop.available_monitors().collect();
+    all.sort_by_key(|m| Some(m) != primary.as_ref());
+    all.iter()
+        .map(|m| super::frames::Monitor {
+            x: m.position().x,
+            y: m.position().y,
+            width: m.size().width,
+            height: m.size().height,
+            scale: m.scale_factor(),
+        })
+        .collect()
+}
+
+/// `app(…, autosave:)`, given before `tsl_ui_run`.
+#[unsafe(no_mangle)]
+pub extern "C" fn tsl_ui_autosave(on: u8) {
+    MAIN_AUTOSAVE.with(|a| a.set(on & 1 == 1));
+}
+
+/// The name a window's frame is kept by: the main window's (key 0) when
+/// `app(…, autosave: true)`, a `Window`'s by its `autosave:` name. Empty
+/// when it isn't kept.
+fn frame_name(key: u64, autosave: &str) -> String {
+    if key == 0 {
+        if MAIN_AUTOSAVE.with(Cell::get) { "app".to_string() } else { String::new() }
+    } else if autosave.is_empty() {
+        String::new()
+    } else {
+        format!("window:{autosave}")
+    }
 }
 
 /// Compiles the program again if its files changed; the address of the new
@@ -1611,14 +1648,15 @@ impl App {
         }
     }
 
-    /// The open windows other than the main one: key, title and size.
-    fn windows(&self) -> Vec<(u64, String, f64, f64)> {
+    /// The open windows other than the main one: key, title, size and
+    /// `autosave:` name.
+    fn windows(&self) -> Vec<(u64, String, f64, f64, String)> {
         let mut out = Vec::new();
         let all = std::iter::once((self.current, &self.tree, self.width, self.height))
             .chain(self.others.iter().map(|s| (s.key, &s.tree, s.width, s.height)));
         for (key, tree, w, h) in all {
-            if let (true, Some(Node { kind: Kind::Window { title, .. }, .. })) = (key != 0, tree) {
-                out.push((key, title.clone(), w, h));
+            if let (true, Some(Node { kind: Kind::Window { title, autosave, .. }, .. })) = (key != 0, tree) {
+                out.push((key, title.clone(), w, h, autosave.clone()));
             }
         }
         out.sort_by_key(|w| w.0);
@@ -7138,7 +7176,7 @@ fn script_steps(app: &mut App, script: &str) -> i32 {
                 print!("{}", app.dump(word == "dump"));
                 print!("{}", app.describe_menu());
                 if app.current == 0 {
-                    for (_, title, w, h) in app.windows() {
+                    for (_, title, w, h, _) in app.windows() {
                         println!("Window {title:?} {w:.0}x{h:.0}");
                     }
                 }
@@ -7305,6 +7343,9 @@ struct WindowApp {
     /// What tells screen readers what's in each window (see `access`).
     #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
     access: HashMap<WindowId, super::access::system::Adapter>,
+    /// The windows that remember their frame (`autosave:`), and the name
+    /// each one's is kept by.
+    autosaves: HashMap<WindowId, String>,
 }
 
 /// The fields of `WindowApp` from `key` on, for a parked window.
@@ -7419,6 +7460,7 @@ fn run_window(app: App) -> i32 {
         swallow: false,
         #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
         access: HashMap::new(),
+        autosaves: HashMap::new(),
     };
     w.app.ui.anim.enabled = true;
     // Files the app is started with go to `.onOpenFile` (as files opened
@@ -7434,6 +7476,8 @@ fn run_window(app: App) -> i32 {
             1
         }
     };
+    w.remember_all();
+    super::frames::save();
     super::tray::shutdown();
     w.app.tree = None;
     for s in &mut w.app.others {
@@ -7491,10 +7535,21 @@ impl WindowApp {
 
     /// Opens a window for `key` (its size and title from the app), with a
     /// screen to draw on. The main window's title bar follows `appearance`.
-    fn open(&mut self, event_loop: &ActiveEventLoop, key: u64, title: &str, size: (f64, f64)) -> Option<(Arc<Window>, super::backend::Screen)> {
+    /// A window that remembers its frame (`autosave` is the name it's kept
+    /// by) opens where it was, as big as it was.
+    fn open(&mut self, event_loop: &ActiveEventLoop, key: u64, title: &str, size: (f64, f64), autosave: &str) -> Option<(Arc<Window>, super::backend::Screen)> {
+        let saved = if autosave.is_empty() || cfg!(target_os = "android") { None } else { super::frames::load(autosave) };
+        let (position, size, maximized) = match saved {
+            Some(frame) => {
+                let (position, size) = super::frames::place(&frame, &monitors(event_loop));
+                (position, size, frame.maximized)
+            }
+            None => (None, size, false),
+        };
         let attrs = Window::default_attributes()
             .with_title(title.to_string())
             .with_inner_size(LogicalSize::new(size.0, size.1))
+            .with_maximized(maximized)
             // The title bar's appearance; `None` follows the system.
             .with_theme(match self.app.appearance {
                 1 => Some(winit::window::Theme::Light),
@@ -7531,6 +7586,10 @@ impl WindowApp {
             });
             WindowAttributesExtWayland::with_name(attrs, name.clone(), name)
         };
+        let attrs = match position {
+            Some((x, y)) => attrs.with_position(winit::dpi::PhysicalPosition::new(x, y)),
+            None => attrs,
+        };
         let window = match event_loop.create_window(attrs) {
             Ok(w) => Arc::new(w),
             Err(e) => {
@@ -7538,6 +7597,14 @@ impl WindowApp {
                 return None;
             }
         };
+        if !autosave.is_empty() {
+            // (On macOS, a position given when a window is made is its
+            // content's; the one kept is its title bar's, as on Windows.)
+            if let Some((x, y)) = position {
+                window.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
+            }
+            self.autosaves.insert(window.id(), autosave.to_string());
+        }
         if key == 0 && self.app.appearance == 0 && theme::set_dark(window.theme() == Some(winit::window::Theme::Dark)) {
             self.app.dirty = true;
         }
@@ -7555,6 +7622,32 @@ impl WindowApp {
         }
     }
 
+    /// Keeps the frame of the window `id`, if it remembers it (`autosave:`).
+    fn remember(&self, id: WindowId) {
+        let Some(name) = self.autosaves.get(&id) else { return };
+        let Some(w) = self.window.iter().chain(self.parked.iter().filter_map(|w| w.window.as_ref())).find(|w| w.id() == id) else { return };
+        // (A minimized window is nowhere to go back to.)
+        if w.is_minimized() == Some(true) {
+            return;
+        }
+        let size = w.inner_size().to_logical::<f64>(w.scale_factor());
+        let frame = super::frames::Frame {
+            position: w.outer_position().ok().map(|p| (p.x, p.y)),
+            width: size.width,
+            height: size.height,
+            maximized: w.is_maximized(),
+        };
+        super::frames::record(name, frame);
+    }
+
+    /// Keeps the frame of every window that remembers its own.
+    fn remember_all(&self) {
+        let ids: Vec<WindowId> = self.autosaves.keys().copied().collect();
+        for id in ids {
+            self.remember(id);
+        }
+    }
+
     /// Opens a window for each `Window` the app has open, and closes those
     /// it closed. Titles follow the app's.
     fn sync_windows(&mut self, event_loop: &ActiveEventLoop) {
@@ -7564,17 +7657,26 @@ impl WindowApp {
         if !open(self.key) {
             self.focus(0);
         }
+        // Those that close keep the frame they had.
+        let closing: Vec<WindowId> = self.parked.iter().filter(|w| !open(w.key)).filter_map(|w| w.window.as_ref().map(|w| w.id())).collect();
+        if !closing.is_empty() {
+            for id in &closing {
+                self.remember(*id);
+                self.autosaves.remove(id);
+            }
+            super::frames::save();
+        }
         self.parked.retain(|w| open(w.key));
         #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
         {
             let there: Vec<WindowId> = self.parked.iter().filter_map(|w| w.window.as_ref()).chain(&self.window).map(|w| w.id()).collect();
             self.access.retain(|id, _| there.contains(id));
         }
-        for (key, title, w, h) in wanted {
+        for (key, title, w, h, autosave) in wanted {
             let known = self.key == key || self.parked.iter().any(|p| p.key == key);
             if !known {
                 let mut win = Win::new(key, title.clone());
-                if let Some((window, screen)) = self.open(event_loop, key, &title, (w, h)) {
+                if let Some((window, screen)) = self.open(event_loop, key, &title, (w, h), &frame_name(key, &autosave)) {
                     win.window = Some(window.clone());
                     win.screen = Some(screen);
                     window.request_redraw();
@@ -8121,7 +8223,7 @@ impl ApplicationHandler for WindowApp {
             return;
         }
         let (title, size) = (self.app.title.clone(), (self.app.width, self.app.height));
-        let Some((window, screen)) = self.open(event_loop, 0, &title, size) else {
+        let Some((window, screen)) = self.open(event_loop, 0, &title, size, &frame_name(0, "")) else {
             event_loop.exit();
             return;
         };
@@ -8195,12 +8297,19 @@ impl ApplicationHandler for WindowApp {
             }
         }
         match event {
-            WindowEvent::CloseRequested => self.app.request_close(),
+            WindowEvent::CloseRequested => {
+                self.remember(id);
+                super::frames::save();
+                self.app.request_close()
+            }
+            WindowEvent::Moved(_) => self.remember(id),
+            WindowEvent::Focused(false) => super::frames::save(),
             WindowEvent::Focused(true) => {
                 self.phone.insets_known = false;
                 self.request_redraw();
             }
             WindowEvent::Resized(size) => {
+                self.remember(id);
                 self.phone.insets_known = false;
                 if let Some(s) = self.screen.as_mut() {
                     s.resize(size.width, size.height);

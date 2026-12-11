@@ -311,6 +311,40 @@ app Survey(width: 400, height: 260) {
 - A `Window` can only be declared in the `app` (directly, or in an `if` or
   `for` there). Closing the main window ends the app, with its other windows.
 
+### Windows that remember where they were
+
+Give a `Window` an `autosave:` name, and the `app` `autosave: true`, and
+each opens where the user last left it, as big as it was, run after run:
+
+```tessel
+app Survey(width: 400, height: 260, autosave: true) {
+    state showTable = false
+
+    Toggle("Attribute Table", isOn: showTable)
+
+    Window("Attribute Table", isOpen: showTable, width: 280, height: 220, autosave: "table") {
+        Text("3 points")
+    }
+}
+```
+
+- The first time, a window opens at its `width` × `height`, where the
+  system puts it. After that, the size and place it had when it last
+  closed (or when the app quit) win over `width:` and `height:`.
+- A window that was maximized opens maximized, and goes back to its
+  earlier size when it's restored.
+- If the screen it was on is gone (a monitor was unplugged), the system
+  places it on one that's there. One too big for its screen is made to fit.
+- A window's frame is kept by its `autosave:` name, not its title: give
+  each `Window` a different name, and it finds its frame even after its
+  title changes.
+- The frames are kept in a file, `window-frames`, in the app's data folder
+  (named by its ID): `~/Library/Application Support/<id>` on macOS,
+  `%APPDATA%\<id>` on Windows and `~/.local/share/<id>` on Linux. Delete it
+  to start over.
+- On Linux under Wayland, the desktop decides where windows go: only the
+  size is kept.
+
 ## Opening documents
 
 `.onOpenFile { path in … }` runs when the system asks the app to open a file:

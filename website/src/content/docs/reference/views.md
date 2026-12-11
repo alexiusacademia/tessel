@@ -52,7 +52,8 @@ direction. See [Layout](/ui/layout/) for how stacks share out space.
 
 ```text
 app Name(title: String = "Name", width: Float = 640, height: Float = 480,
-         appearance: Appearance = .system, documentTypes: [String] = []) { … }
+         appearance: Appearance = .system, documentTypes: [String] = [],
+         autosave: Bool = false) { … }
 ```
 
 Declares the program's window. The arguments are optional, but when you give
@@ -65,6 +66,7 @@ them they need their labels and must be in this order.
 | `height` | `480` | The window's starting height, in points. |
 | `appearance` | `.system` | [`.light` or `.dark`](/reference/colors/#appearance) to always look that way, whatever the system's setting. |
 | `documentTypes` | `[]` | The extensions of the files the app opens, like `["gpkg", "geojson"]`: `tessel build --bundle` tells the system, so Finder offers the app for them. See [Opening documents](/ui/menus-windows/#opening-documents). |
+| `autosave` | `false` | `true`: the window opens where the user last left it, as big as it was. See [Windows that remember where they were](/ui/menus-windows/#windows-that-remember-where-they-were). |
 
 ```tessel
 app Notes(title: "My Notes", width: 400, height: 300) {
@@ -1341,7 +1343,8 @@ your own made of them), built with `if` and `for` like other views.
 ## Window
 
 ```text
-Window(_ title: String, isOpen: bind Bool, width: Float = 480, height: Float = 360, content: View)
+Window(_ title: String, isOpen: bind Bool, width: Float = 480, height: Float = 360,
+       autosave: String = "", content: View)
 ```
 
 Another window of the app, open while `isOpen` is `true`. Only the `app`'s
@@ -1363,6 +1366,9 @@ app Survey {
   It can have its own [`.statusBar`](/reference/modifiers/#statusbar).
 - When the user closes it, `isOpen` becomes `false`; setting it to `false`
   closes the window, as `closeWindow()` from a view inside it does.
+- With `autosave: "name"` it opens where the user last left it, as big as
+  it was: see
+  [Windows that remember where they were](/ui/menus-windows/#windows-that-remember-where-they-were).
 - See [More windows](/ui/menus-windows/#more-windows).
 
 ## Ribbon

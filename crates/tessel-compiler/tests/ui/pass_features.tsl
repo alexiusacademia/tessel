@@ -54,13 +54,18 @@ view Card(title: String, content: View) {
     .background(.gray, radius: 8)
 }
 
-app Showcase(title: "Showcase") {
+app Showcase(title: "Showcase", autosave: true) {
     state names: [String] = ["Ada", "Linus"]
     state ages: [String: Int] = [:]
     state selected: String? = nil
     state point = Point(x: 1)
     state shape = Shape.circle(radius: 2)
     state enabled = true
+
+    // A window that opens where it was left.
+    Window("Details", isOpen: enabled, width: 300, height: 200, autosave: "details") {
+        Text("details")
+    }
 
     Scroll {
         Card(title: "People") {

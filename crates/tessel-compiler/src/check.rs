@@ -1548,6 +1548,7 @@ impl Checker<'_> {
                         ParamSig::new("height", Ty::Float).default(),
                         ParamSig::new("appearance", self.builtins.appearance.clone()).default(),
                         ParamSig::new("documentTypes", Ty::list(Ty::Str)).default(),
+                        ParamSig::new("autosave", Ty::Bool).default(),
                     ];
                     self.with_scope(|c| c.args("`app`", &params, &app.args, None, app.args_span));
                     self.document_types(app);
