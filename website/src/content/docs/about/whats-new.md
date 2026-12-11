@@ -11,6 +11,19 @@ Tessel's first releases came quickly, several on some days, so each day's
 are listed together under its last version. See
 [How Tessel is made](/about/roadmap/#how-tessel-is-made).
 
+## 0.26.0
+
+*December 12, 2026*
+
+**New:**
+
+- **Windows that remember where they were:** `app(…, autosave: true)` and
+  `Window(…, autosave: "table")` open each window where the user last left
+  it, as big as it was, and maximized if it was. A window whose screen is
+  gone (a monitor was unplugged) opens on one that's there. See
+  [Windows that remember where they were](/ui/menus-windows/#windows-that-remember-where-they-were).
+  ([#94](https://github.com/alexiusacademia/tessel/issues/94))
+
 ## 0.25.0
 
 *November 30, 2026*
