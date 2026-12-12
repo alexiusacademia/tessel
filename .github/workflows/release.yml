@@ -444,7 +444,8 @@ jobs:
             exit 1
           fi
           mkdir -p check/win check/linux
-          unzip -q dist/tessel-*-windows-x64.zip -d check/win
+          # (PowerShell's Expand-Archive: the runner's image no longer has unzip.)
+          powershell -NoProfile -Command "Expand-Archive -Path (Get-Item dist/tessel-*-windows-x64.zip).FullName -DestinationPath check/win"
           tar -xzf dist/tessel-*-linux-x64-parts.tar.gz -C check/linux
           export TESSEL_LINUX_PARTS="$PWD/check/linux"
           check/win/tessel.exe build examples/todos --linux -o check/out/todos
