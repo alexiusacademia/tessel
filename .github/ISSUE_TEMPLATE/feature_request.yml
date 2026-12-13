@@ -1,0 +1,21 @@
+name: Feature idea
+description: Something Tessel could do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you're trying to do
+      description: The app or program you're writing, and what you couldn't do (or could only do awkwardly).
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+      description: How you'd like it to work. A few lines of how the code might look are welcome.
+  - type: textarea
+    id: now
+    attributes:
+      label: What you do now
+      description: Any way around it you've found.

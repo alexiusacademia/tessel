@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Tessel doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it. For a security problem, please don't use this form: see [SECURITY.md](https://github.com/alexiusacademia/tessel/blob/master/SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead. Include the whole error message, or a screenshot for a drawing problem.
+    validations:
+      required: true
+  - type: textarea
+    id: program
+    attributes:
+      label: A program that shows it
+      description: The smallest `.tsl` program you can make that shows the problem.
+      render: tessel
+      placeholder: |
+        app Example {
+            Text("Hello")
+        }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The commands you ran, and anything you clicked or typed.
+      placeholder: |
+        1. tessel run example.tsl
+        2. Click "+"
+  - type: input
+    id: version
+    attributes:
+      label: Tessel version
+      description: What `tessel --version` prints.
+      placeholder: tessel 0.26.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      multiple: true
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: system-version
+    attributes:
+      label: System version
+      placeholder: macOS 26.1, Windows 11 24H2, Ubuntu 24.04

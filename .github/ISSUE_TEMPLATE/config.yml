@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://tessel-lang.syncster.dev
+    about: Tutorials, guides and the reference.
+  - name: A problem with a library
+    url: https://tessel-packages.syncster.dev
+    about: Each library has its own repository; report it there.
+  - name: A security problem
+    url: https://github.com/alexiusacademia/tessel/security/advisories/new
+    about: Report it privately, not in an issue.
