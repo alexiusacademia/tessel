@@ -3966,6 +3966,17 @@ impl Checker<'_> {
                         }
                         return Ty::Void;
                     }
+                    "request" => {
+                        let sig = self.builtins.function(n).unwrap();
+                        let ret = sig.ret.clone();
+                        self.args(&what, &sig.params, args, trailing, span);
+                        let labeled = |name: &str| args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == name));
+                        if let (Some(_), Some(data)) = (labeled("body"), labeled("bodyData")) {
+                            self.error(data.value.span, "a request sends `body:` or `bodyData:`, not both")
+                                .help("give text as `body:` and bytes as `bodyData:`");
+                        }
+                        return ret;
+                    }
                     "startEditing" => {
                         let sig = self.builtins.function(n).unwrap();
                         self.args(&what, &sig.params, args, trailing, span);

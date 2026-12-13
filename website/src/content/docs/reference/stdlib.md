@@ -2522,7 +2522,7 @@ For other methods (like POST), headers, or the status code, use
 
 ```text
 request(url: String, method: String = "GET", headers: [String: String] = [:],
-        body: String = "", onHeaders: fn(HttpResponse)? = nil,
+        body: String = "", bodyData: Data = …, onHeaders: fn(HttpResponse)? = nil,
         onData: fn(Data)? = nil, done: fn(HttpResponse)) -> Int
 ```
 
@@ -2560,6 +2560,9 @@ app Todos {
   `"DELETE"`, and so on.
 - `headers` are sent with the request. `body` is sent as it is; use
   [`toJson`](#tojson) to send a struct as JSON.
+- `bodyData` sends bytes instead, such as a picture: give one or the
+  other, not both. To send a big file without reading it all into memory,
+  use [`upload`](#upload).
 - A response with an error status (like 404 or 500) is still a response:
   `done` gets it, with its status and body. Check `ok` or `status`.
 - `file://` URLs read a local file, with status 200. A `Range` header like
@@ -2590,7 +2593,7 @@ let radio = request(url: "https://radio.example.com/live", onHeaders: { r in
 
 ### HttpResponse
 
-What `request` gives its blocks (and `download` its `onHeaders`). It's a built-in struct with these fields:
+What `request` and `upload` give their blocks (and `download` its `onHeaders`). It's a built-in struct with these fields:
 
 | Field | Type | |
 |---|---|---|
@@ -2657,14 +2660,55 @@ app Downloader {
   with no body. It's called for an error status too, before `done` gets
   `false`.
 
+### upload
+
+```text
+upload(url: String, from: String, method: String = "PUT", headers: [String: String] = [:],
+       onHeaders: fn(HttpResponse)? = nil, progress: fn(Float)? = nil,
+       done: fn(HttpResponse)) -> Int
+```
+
+Sends the file at `from` as a request's body, read from the disk as it
+goes, so a big file never has to fit in memory. It's the other way round
+from [`download`](#download). `progress`, if given, is called now and then
+with how much has been sent, from `0.0` to `1.0`; `done` gets the server's
+answer, as with [`request`](#request). It returns an id, for
+[`cancelRequest`](#cancelrequest).
+
+```tessel
+app Uploader {
+    state progress = 0.0
+    state status = ""
+
+    Button("Upload") {
+        let file = joinPath(documentsFolder(), "survey.tif")
+        upload(url: "https://example.com/rasters/survey.tif", from: file,
+               headers: ["Content-Type": "image/tiff"], progress: { fraction in
+            progress = fraction
+        }) { r in
+            status = if r.ok { "Uploaded" } else { "Upload failed: {r.status} {r.error}" }
+        }
+    }
+    Text("Uploading {Int(progress * 100.0)}%  {status}")
+}
+```
+
+- `method` is `"PUT"` unless you say otherwise; a server that takes files
+  in a form wants `"POST"` with the form's own body instead.
+- The file's size is sent as `Content-Length`, so the server knows how much
+  is coming. `progress` is called with `1.0` once everything has gone.
+- A file that can't be read gives `done` a response with status `0` and
+  the reason in `error`.
+- `headers` and `onHeaders` work as for [`request`](#request).
+
 ### cancelRequest
 
 ```text
 cancelRequest(_ id: Int)
 ```
 
-Gives up a [`request`](#request) or a [`download`](#download) that's under
-way. Its `done` block is never called (nor `progress`, `onHeaders` or
+Gives up a [`request`](#request), [`download`](#download) or
+[`upload`](#upload) that's under way. Its `done` block is never called (nor `progress`, `onHeaders` or
 `onData`), and a cancelled download leaves no file behind, not even a
 partial one: its `.part` file is removed before `cancelRequest` returns.
 

@@ -92,6 +92,8 @@ pub struct Interaction {
     /// For each table: the row selecting started from (Shift extends from
     /// it), and the row the keyboard is on.
     pub table_at: HashMap<u64, (usize, usize)>,
+    /// For each table with `reveal:`, the row it last scrolled into view.
+    pub revealed: HashMap<u64, usize>,
     /// Shift, and Cmd (Ctrl), held for the click being handled.
     pub click_mods: (bool, bool),
     /// Shift held for the key being handled.

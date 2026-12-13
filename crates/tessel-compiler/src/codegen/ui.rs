@@ -1158,7 +1158,7 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             "Table" => {
                 // The columns are added by the block, then the table is built.
                 self.call_rt("tsl_ui_table_begin", &[]);
-                self.content_inline(a(8).unwrap());
+                self.content_inline(a(9).unwrap());
                 let rows = self.expr_as(a(0).unwrap(), &Ty::Int).unwrap();
                 let height = match a(1) {
                     Some(x) => self.expr_as(x, &Ty::Float).unwrap(),
@@ -1181,6 +1181,19 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
                 all.push(multiple);
                 let open = a(7).map(|x| self.expr_as(x, &Ty::func(vec![Ty::Int], Ty::Void)).unwrap());
                 all.extend(self.closure_parts(open));
+                // `reveal:` as (has, row).
+                match a(8) {
+                    Some(x) => {
+                        let v = self.expr_as(x, &Ty::opt(Ty::Int)).unwrap().into_struct_value();
+                        let has = self.b.build_extract_value(v, 0, "").unwrap().into_int_value();
+                        all.push(self.to_c_bool(has));
+                        all.push(self.b.build_extract_value(v, 1, "").unwrap());
+                    }
+                    None => {
+                        all.push(self.i8().const_zero().into());
+                        all.push(self.i64().const_zero().into());
+                    }
+                }
                 self.call_rt("tsl_ui_table_end", &all);
             }
             "TableColumn" => {
@@ -1538,6 +1551,10 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             "onResize" => {
                 let action = self.expr_as(a(0).unwrap(), &Ty::func(vec![Ty::Float, Ty::Float], Ty::Void)).unwrap();
                 self.pass_closure("tsl_ui_on_resize", &[], action);
+            }
+            "onHover" => {
+                let action = self.expr_as(a(0).unwrap(), &Ty::func(vec![Ty::Bool], Ty::Void)).unwrap();
+                self.pass_closure("tsl_ui_on_hover", &[], action);
             }
             "trayIcon" => {
                 let icon = int(self, a(0).unwrap());

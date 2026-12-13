@@ -500,7 +500,34 @@ download(url: "https://example.com/report.pdf", to: file, headers: ["Authorizati
 }
 ```
 
-Both `request` and `download` return an id. To give one up while it's under
+## Uploading files
+
+`upload(url:from:progress:done:)` is the other way round: it sends a file
+from the disk as a request's body, a piece at a time, so a big file never
+has to fit in memory, and it can report how much has gone:
+
+```tessel
+upload(url: "https://example.com/photos/site.jpg", from: path, progress: { fraction in
+    progress = fraction
+}) { r in
+    status = if r.ok { "Uploaded" } else { "Upload failed: {r.status} {r.error}" }
+}
+```
+
+It sends a `PUT` unless you give another `method:`, and takes `headers:`
+and `onHeaders:` like `request`. `done` gets the server's answer, an
+`HttpResponse`.
+
+To send bytes you already have, such as a picture made in the program,
+give `request` a `bodyData:` instead of a `body:`:
+
+```tessel
+request(url: "https://example.com/thumbnails/1", method: "PUT", bodyData: picture) { r in
+    status = if r.ok { "Saved" } else { "Couldn't save: {r.status}" }
+}
+```
+
+`request`, `download` and `upload` all return an id. To give one up while it's under
 way (the user pressed Cancel, or left the page that needed it), pass the id to
 [`cancelRequest`](/reference/stdlib/#cancelrequest). Its `done` block then
 never runs, and a cancelled download leaves no file: its `.part` file is

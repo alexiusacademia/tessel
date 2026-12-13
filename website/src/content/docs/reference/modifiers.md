@@ -783,6 +783,40 @@ Canvas { g in drawMap(g) }
 It may change `state`; the views are then built and laid out again before
 anything is drawn.
 
+## onHover
+
+```text
+.onHover(_ action: fn(Bool))
+```
+
+Runs `action` with `true` when the pointer comes over the view, and with
+`false` when it leaves. Set a `state` from it to change what the view
+shows, such as a row's buttons that show only while the pointer is on it:
+
+```tessel
+HStack {
+    Text(layer.name)
+    Spacer()
+    if hovered == layer.name {
+        Button(icon: .palette) { editStyle(layer) }
+    }
+}
+.onHover { inside in
+    if inside {
+        hovered = layer.name
+    } else if hovered == layer.name {
+        hovered = ""
+    }
+}
+```
+
+- The pointer is still over a view while it's on something inside it, so
+  moving onto the row's button doesn't make the row leave.
+- Nested views with `.onHover` are each told: the outer one first when the
+  pointer comes in, the inner one first when it leaves.
+- A view that appears under the pointer, or moves away from it, is told
+  too. A view that's taken away isn't told it was left.
+
 ## onDrop
 
 ```text
@@ -1089,7 +1123,8 @@ Text("files")
 It's drawn on top of a normal [`background`](#background).
 
 Any view can have a hover background. If views with hover backgrounds are
-nested, only the innermost one under the pointer shows it.
+nested, only the innermost one under the pointer shows it. To change what a
+view shows while the pointer is over it, use [`onHover`](#onhover).
 
 ## textAlignment
 

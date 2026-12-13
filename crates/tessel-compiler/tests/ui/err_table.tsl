@@ -10,6 +10,9 @@ app Main {
     Table(rows: "many") { // error: expected `Int`
         TableColumn("A") { Text("") } // error: this block gets each row's number
     }
+    Table(rows: 1, reveal: "top") { // error: expected `Int?`
+        TableColumn("A") { i in Text("") }
+    }
     Table(rows: 1, selection: count) { // error: expected `[Int]`
         TableColumn("A", width: "wide") { i in Text("") } // error: expected `Float`
     }

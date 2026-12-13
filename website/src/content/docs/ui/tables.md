@@ -98,6 +98,31 @@ changes they mean other people, so `sort()` above clears the selection.
 `multiple: false` keeps it to one row. A table without `selection:` can't
 be selected.
 
+### Showing a row the program picks
+
+A table scrolls to a row the keyboard moves to, but not to one the
+program selects itself, as when a feature clicked on a map selects its
+row. Give it `reveal:`, and set it to the row along with the selection:
+
+```tessel
+state picked: [Int] = []
+state shown: Int? = nil
+
+Table(rows: features.count, selection: picked, reveal: shown) {
+    TableColumn("Name") { i in Text(features[i].name) }
+}
+
+fn pick(row: Int) {
+    picked = [row]
+    shown = row
+}
+```
+
+When `reveal` changes, the table scrolls as little as it takes for that
+row to show, or not at all if it shows already. Scrolling the table
+yourself afterwards doesn't bring the row back: that happens when `reveal`
+changes again, so to show the same row again, set `reveal` to `nil` first.
+
 ## Editing cells
 
 A column with `onEdit:` has cells that can be edited where they are, as in

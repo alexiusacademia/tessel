@@ -224,6 +224,7 @@ fn serve_http(mut stream: std::net::TcpStream) {
     use std::time::Duration;
     let mut request = [0u8; 2048];
     let n = stream.read(&mut request).unwrap_or(0);
+    let mut raw = request[..n].to_vec();
     let request = String::from_utf8_lossy(&request[..n]).to_string();
     let path = request.split_whitespace().nth(1).unwrap_or("/").to_string();
     let header = |name: &str| {
@@ -271,6 +272,37 @@ fn serve_http(mut stream: std::net::TcpStream) {
         }
         "/redirect" => {
             let _ = stream.write_all(b"HTTP/1.1 302 Found\r\nLocation: /hello\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+        // Says what it was sent: the method, how many bytes, their sum, the
+        // first few, and whether they came in chunks (then not read).
+        "/echo" => {
+            while !raw.windows(4).any(|w| w == b"\r\n\r\n") {
+                let mut more = [0u8; 4096];
+                match stream.read(&mut more) {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => raw.extend_from_slice(&more[..n]),
+                }
+            }
+            let start = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+            let head = String::from_utf8_lossy(&raw[..start]).to_string();
+            let field = |name: &str| {
+                head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim().to_string()))
+            };
+            let chunked = field("transfer-encoding").is_some_and(|v| v.contains("chunked"));
+            let length: usize = field("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let mut body = raw[start..].to_vec();
+            while !chunked && body.len() < length {
+                let mut more = [0u8; 65536];
+                match stream.read(&mut more) {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => body.extend_from_slice(&more[..n]),
+                }
+            }
+            let method = head.split_whitespace().next().unwrap_or("").to_string();
+            let sum: u64 = body.iter().map(|&b| b as u64).sum();
+            let first: Vec<u8> = body.iter().take(4).copied().collect();
+            let answer = format!("{method} {} bytes, sum {sum}, first {first:?}, chunked {chunked}", body.len());
+            let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len());
         }
         "/hello" => {
             let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
@@ -335,6 +367,7 @@ fn network_with_servers() {
     let mut lines: Vec<&str> = stdout.lines().collect();
     lines.sort();
     let expected = [
+        "bytes sent: 200 POST 4 bytes, sum 510, first [0, 1, 254, 255], chunked false",
         "closed: closed",
         "data: [0, 1, 254, 255]",
         "download headers: 200 abc true",
@@ -349,6 +382,9 @@ fn network_with_servers() {
         "redirected: 200 hello true",
         "sent: true true",
         "text: hello",
+        "upload of a missing file: 0 true",
+        "upload progress: rising true, ends at 1.0 true, steps true",
+        "uploaded: 200 PUT 300000 bytes, sum 38246416, first [0, 1, 2, 3], chunked false",
     ];
     assert_eq!(lines, expected, "got:\n{stdout}");
     // Cancelled, the program doesn't wait for the slow server.

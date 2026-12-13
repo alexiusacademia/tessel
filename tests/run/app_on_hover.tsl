@@ -1,0 +1,29 @@
+// `.onHover`: a row shows its button only while the pointer is over it.
+// The row stays hovered while the pointer is on its button, and the list
+// around the rows is told too, once.
+
+app Layers(width: 320, height: 240) {
+    state over = ""
+
+    VStack(spacing: 4) {
+        for name in ["roads", "rivers"] {
+            HStack(spacing: 8) {
+                Text("Layer {name}")
+                if over == name {
+                    Button("Style {name}") { print("style {name}") }
+                }
+            }
+            .frame(width: 200, height: 30)
+            .onHover { inside in
+                print("{name}: {inside}")
+                if inside {
+                    over = name
+                } else if over == name {
+                    over = ""
+                }
+            }
+        }
+    }
+    .onHover { inside in print("list: {inside}") }
+    .padding(bottom: 80)
+}

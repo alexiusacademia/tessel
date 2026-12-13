@@ -115,6 +115,8 @@ pub struct Spec {
     pub on_open: Option<Callback>,
     /// A tree: how many children a node has, by its path.
     pub tree: Option<Callback>,
+    /// `reveal:`: the row to scroll into view when it changes.
+    pub reveal: Option<usize>,
 }
 
 /// A row: where it is among the rows (and of a tree, the node it shows),
@@ -217,7 +219,7 @@ pub fn visible(children: &Callback, open: &HashSet<Vec<i64>>) -> Vec<(Vec<i64>, 
     out
 }
 
-/// `Table(rows:rowHeight:selection:sortColumn:ascending:multiple:onOpen:)
+/// `Table(rows:rowHeight:selection:sortColumn:ascending:multiple:onOpen:reveal:)
 /// { columns }`: starts a table; its block adds the columns.
 #[unsafe(no_mangle)]
 pub extern "C" fn tsl_ui_table_begin() {
@@ -275,6 +277,8 @@ pub unsafe extern "C" fn tsl_ui_table_end(
     multiple: u8,
     open_f: *const c_void,
     open_env: *mut Header,
+    has_reveal: u8,
+    reveal: i64,
 ) {
     let Some((columns, blocks)) = BUILDING.with(|b| b.borrow_mut().pop()) else { return };
     let given = |f: *const c_void, env| (!f.is_null()).then(|| Callback::new(f, env));
@@ -292,6 +296,7 @@ pub unsafe extern "C" fn tsl_ui_table_end(
         multiple: multiple != 0,
         on_open: given(open_f, open_env),
         tree: None,
+        reveal: (has_reveal != 0 && reveal >= 0).then_some(reveal as usize),
     };
     let selected: HashSet<i64> = spec.selection.as_ref().map(read_ints).unwrap_or_default().into_iter().collect();
     let aligns: Vec<u8> = spec.columns.iter().map(|c| c.align).collect();
@@ -357,6 +362,7 @@ pub unsafe extern "C" fn tsl_ui_tree(
         multiple: false,
         on_open: given(open_f, open_env),
         tree: Some(children.clone()),
+        reveal: None,
     };
     let selected = spec.selection.as_ref().map(read_ints);
     // The nodes that show, once the tree's identity (which its open nodes

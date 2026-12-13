@@ -1054,6 +1054,8 @@ struct App {
     tip: Option<Tip>,
     /// The sizes views with `.onResize` were last told.
     sizes: HashMap<u64, (f64, f64)>,
+    /// The views with `.onHover` last told the pointer is over them.
+    hovering: Vec<u64>,
     /// The menu that's open (a context menu, or one of the drawn menu bar's).
     menu: Option<OpenMenu>,
     /// The app's `.trayIcon`, as the tree last described it.
@@ -1078,6 +1080,7 @@ struct Surface {
     pointer_over: Option<u64>,
     tip: Option<Tip>,
     sizes: HashMap<u64, (f64, f64)>,
+    hovering: Vec<u64>,
     menu: Option<OpenMenu>,
 }
 
@@ -1446,7 +1449,9 @@ impl App {
             self.each_surface(|a| {
                 a.lay_out();
                 again |= a.scroll_to_target();
+                again |= a.reveal_rows();
                 again |= a.run_on_resize();
+                again |= a.run_on_hover();
                 again |= a.lazy_rows(&mut lazy_seen);
             });
             // (Only once every window has said which lists it has: one
@@ -1619,6 +1624,7 @@ impl App {
         std::mem::swap(&mut self.pointer_over, &mut s.pointer_over);
         std::mem::swap(&mut self.tip, &mut s.tip);
         std::mem::swap(&mut self.sizes, &mut s.sizes);
+        std::mem::swap(&mut self.hovering, &mut s.hovering);
         std::mem::swap(&mut self.menu, &mut s.menu);
     }
 
@@ -1698,6 +1704,7 @@ impl App {
                     pointer_over: None,
                     tip: None,
                     sizes: HashMap::new(),
+                    hovering: Vec::new(),
                     menu: None,
                 });
                 self.enter(w.key);
@@ -2847,6 +2854,55 @@ impl App {
         ran
     }
 
+    /// Tells views with `.onHover` that the pointer came over them or left
+    /// them: those under it now (each one it's over, inner and outer) that
+    /// weren't before are told true, and those it left false. A view that's
+    /// gone isn't told. Run after layout and when the pointer moves.
+    /// Returns whether any was told.
+    pub fn run_on_hover(&mut self) -> bool {
+        fn visit(n: &Node, x: f64, y: f64, out: &mut Vec<(u64, Callback)>) {
+            if n.mods.hidden {
+                return;
+            }
+            let inside = n.layout.rect.contains(x, y);
+            if !inside && n.clips() {
+                return;
+            }
+            if inside && let Some(cb) = &n.mods.on_hover {
+                out.push((n.key, cb.clone()));
+            }
+            for c in n.visible_children() {
+                visit(c, x, y, out);
+            }
+        }
+        let mut now = Vec::new();
+        if let Some((x, y)) = self.ui.pointer
+            && let Some(root) = self.point_root(x, y)
+        {
+            visit(root, x, y, &mut now);
+        }
+        let mut told = false;
+        let left: Vec<u64> = self.hovering.iter().copied().filter(|k| !now.iter().any(|(n, _)| n == k)).collect();
+        // (Inner views are told they're left before the views around them.)
+        for key in left.into_iter().rev() {
+            if let Some(cb) = self.node(key).and_then(|n| n.mods.on_hover.clone()) {
+                cb.call_with_bool(false);
+                told = true;
+            }
+        }
+        for (key, cb) in &now {
+            if !self.hovering.contains(key) {
+                cb.call_with_bool(true);
+                told = true;
+            }
+        }
+        self.hovering = now.into_iter().map(|(k, _)| k).collect();
+        if told {
+            self.dirty = true;
+        }
+        told
+    }
+
     /// After layout: the rows each `LazyVStack` should build, from the part
     /// of it that shows (inside the window and the scroll views around it).
     /// When those aren't the ones it built, it's to be built again: returns
@@ -3704,6 +3760,7 @@ impl App {
         self.tip_move(x, y);
         self.ui.hovered = self.hit(x, y).map(|h| h.key());
         self.ui.hover_background = self.hover_background_at(x, y);
+        self.run_on_hover();
     }
 
     /// The innermost visible view with `.hoverBackground` containing the point.
@@ -4269,7 +4326,7 @@ impl App {
     /// show): only it, or with Shift the rows from where selecting started,
     /// or with Cmd (Ctrl) it too, or not any more. It's scrolled into view.
     fn select_row(&mut self, table: u64, row: usize, shift: bool, toggle: bool) {
-        let Some((spec, scroll)) = self.table_parts(table) else { return };
+        let Some((spec, _)) = self.table_parts(table) else { return };
         if spec.count == 0 {
             return;
         }
@@ -4302,17 +4359,61 @@ impl App {
                 super::table::write_ints(selection, &chosen);
             }
         }
-        // Into view: the scroll view moves as little as it takes.
-        if let (Some(scroll), Some(view)) = (scroll, scroll.and_then(|s| self.node(s)).map(|n| n.layout.rect.h)) {
-            let (top, bottom) = (row as f64 * spec.row_height, (row + 1) as f64 * spec.row_height);
-            let at = self.ui.scroll.entry(scroll).or_insert(0.0);
-            if top < *at {
-                *at = top;
-            } else if bottom > *at + view {
-                *at = bottom - view;
+        self.row_into_view(table, row);
+        self.dirty = true;
+    }
+
+    /// Scrolls a table so its row shows: its scroll view moves as little as
+    /// it takes. Returns whether it moved.
+    fn row_into_view(&mut self, table: u64, row: usize) -> bool {
+        let Some((spec, scroll)) = self.table_parts(table) else { return false };
+        let Some((scroll, view)) = scroll.and_then(|s| self.node(s)).map(|n| (n.key, n.layout.rect.h)) else { return false };
+        let (top, bottom) = (row as f64 * spec.row_height, (row + 1) as f64 * spec.row_height);
+        let at = self.ui.scroll.entry(scroll).or_insert(0.0);
+        let before = *at;
+        if top < *at {
+            *at = top;
+        } else if bottom > *at + view {
+            *at = (bottom - view).max(0.0);
+        }
+        *at != before
+    }
+
+    /// After layout: tables whose `reveal:` row isn't the one they last
+    /// showed scroll it into view (doing nothing if it already shows).
+    /// Returns whether any scrolled.
+    fn reveal_rows(&mut self) -> bool {
+        fn visit(n: &Node, out: &mut Vec<(u64, Option<usize>)>) {
+            if n.mods.hidden {
+                return;
+            }
+            if let Kind::Table(spec) = &n.kind {
+                out.push((n.key, spec.reveal.map(|r| r.min(spec.count.saturating_sub(1))).filter(|_| spec.count > 0)));
+            }
+            for c in n.visible_children() {
+                visit(c, out);
             }
         }
-        self.dirty = true;
+        let mut tables = Vec::new();
+        if let Some(t) = &self.tree {
+            visit(t, &mut tables);
+        }
+        self.ui.revealed.retain(|key, _| tables.iter().any(|(k, _)| k == key));
+        let mut moved = false;
+        for (table, reveal) in tables {
+            match reveal {
+                Some(row) if self.ui.revealed.get(&table) != Some(&row) => {
+                    self.ui.revealed.insert(table, row);
+                    moved |= self.row_into_view(table, row);
+                }
+                Some(_) => {}
+                // (Set to nil and back, the same row is shown again.)
+                None => {
+                    self.ui.revealed.remove(&table);
+                }
+            }
+        }
+        moved
     }
 
     // ===== web views =====
@@ -6492,6 +6593,7 @@ pub unsafe extern "C" fn tsl_ui_run(
         pointer_over: None,
         tip: None,
         sizes: HashMap::new(),
+        hovering: Vec::new(),
     };
     let code = match std::env::var("TESSEL_SCRIPT") {
         Ok(script) => run_script(app, &script),
@@ -8442,6 +8544,9 @@ impl ApplicationHandler for WindowApp {
                 if had_tip && self.app.ui.tooltip.is_none() {
                     self.request_redraw();
                 }
+                if self.app.run_on_hover() {
+                    self.request_redraw();
+                }
                 if hovered != self.app.ui.hovered || hovered.is_some() || hover_bg != self.app.ui.hover_background || over_bar {
                     self.app.ui.hovered = hovered;
                     self.app.ui.hover_background = hover_bg;
@@ -8462,6 +8567,7 @@ impl ApplicationHandler for WindowApp {
                 self.app.ui.hovered = None;
                 self.app.ui.hover_background = None;
                 self.app.ui.pointer = None;
+                self.app.run_on_hover();
                 self.request_redraw();
             }
             // A view with `.onPointer` gets every button, pressed and let go.

@@ -1846,13 +1846,13 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             "tsl_ui_lazy" | "tsl_ui_lazy_across" => (vec![i, f64t, p, p], None),
             "tsl_ui_table_begin" => (vec![], None),
             "tsl_ui_table_column" => (vec![p, i8t, f64t, self.ctx.i32_type().into(), p, p, p, p], None),
-            "tsl_ui_table_end" => (vec![i, f64t, p, p, p, p, p, p, p, p, i8t, p, p], None),
+            "tsl_ui_table_end" => (vec![i, f64t, p, p, p, p, p, p, p, p, i8t, p, p, i8t, i], None),
             "tsl_ui_tree" => (vec![p, p, f64t, p, p, p, p, p, p], None),
             "tsl_ui_draggable" | "tsl_ui_drag_file" => (vec![p], None),
             "tsl_ui_cursor" => (vec![i32t], None),
             "tsl_ui_offset" => (vec![f64t, f64t], None),
             "tsl_ui_clipped" => (vec![i8t], None),
-            "tsl_ui_on_drop" | "tsl_ui_on_resize" => (vec![p, p], None),
+            "tsl_ui_on_drop" | "tsl_ui_on_resize" | "tsl_ui_on_hover" => (vec![p, p], None),
             "tsl_ui_tooltip" | "tsl_ui_accessibility_label" => (vec![p], None),
             "tsl_ui_menu_item" => (vec![p, p, i8t, p, p], None),
             "tsl_ui_menu_divider" | "tsl_ui_end_popover" | "tsl_ui_end_window" => (vec![], None),
@@ -7791,22 +7791,25 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
                     Some(r) => self.expr_as(arg(r), &Ty::Str).unwrap(),
                     None => self.str_lit("").into(),
                 };
+                // `bodyData`, sent instead of `body`, or null.
+                let body_data = info.args[4].map(|r| self.expr_as(arg(r), &Ty::Data).unwrap());
                 let ft = Ty::func(vec![builtins::HTTP_RESPONSE], Ty::Void);
                 let adapter = self.response_adapter();
                 // `onHeaders` (boxed, with the adapter) and `onData`, or nulls for none.
-                let on_headers = info.args[4].map(|r| self.expr_as(arg(r), &Ty::opt(ft.clone())).unwrap());
+                let on_headers = info.args[5].map(|r| self.expr_as(arg(r), &Ty::opt(ft.clone())).unwrap());
                 let (hf, henv) = self.boxed_opt_block(on_headers, &ft, adapter);
-                let on_data = info.args[5].map(|r| self.expr_as(arg(r), &Ty::opt(Ty::func(vec![Ty::Data], Ty::Void))).unwrap());
+                let on_data = info.args[6].map(|r| self.expr_as(arg(r), &Ty::opt(Ty::func(vec![Ty::Data], Ty::Void))).unwrap());
                 let (df, denv) = self.raw_opt_block(on_data);
-                let done = self.expr_as(arg(info.args[6].unwrap()), &ft).unwrap();
+                let done = self.expr_as(arg(info.args[7].unwrap()), &ft).unwrap();
                 let bx = self.box_closure(&ft, done);
                 let p = self.ptr_ty();
-                let f = self.declare_rt("tsl_request", &[p.into(); 10], Some(self.i64().into()));
+                let f = self.declare_rt("tsl_request", &[p.into(); 11], Some(self.i64().into()));
                 let args = [
                     url.into(),
                     method.into(),
                     headers.into(),
                     body.into(),
+                    body_data.unwrap_or_else(|| p.const_null().into()).into(),
                     hf.into(),
                     henv.into(),
                     df.into(),
@@ -7819,6 +7822,43 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
                 self.release(method, &Ty::Str);
                 self.release(headers, &dict_t);
                 self.release(body, &Ty::Str);
+                if let Some(d) = body_data {
+                    self.release(d, &Ty::Data);
+                }
+                id
+            }
+            "upload" => {
+                let url = self.expr_as(arg(info.args[0].unwrap()), &Ty::Str).unwrap();
+                let from = self.expr_as(arg(info.args[1].unwrap()), &Ty::Str).unwrap();
+                let method = match info.args[2] {
+                    Some(r) => self.expr_as(arg(r), &Ty::Str).unwrap(),
+                    None => self.str_lit("PUT").into(),
+                };
+                let dict_t = Ty::Dict(Box::new(Ty::Str), Box::new(Ty::Str));
+                let headers = match info.args[3] {
+                    Some(r) => self.expr_as(arg(r), &dict_t).unwrap(),
+                    None => {
+                        let si = self.type_info(&Ty::Str);
+                        self.call_rt("tsl_dict_new", &[si.into(), si.into()]).unwrap()
+                    }
+                };
+                let ft = Ty::func(vec![builtins::HTTP_RESPONSE], Ty::Void);
+                let adapter = self.response_adapter();
+                // `onHeaders` (boxed, with the adapter) and `progress`, or nulls for none.
+                let on_headers = info.args[4].map(|r| self.expr_as(arg(r), &Ty::opt(ft.clone())).unwrap());
+                let (hf, henv) = self.boxed_opt_block(on_headers, &ft, adapter);
+                let progress = info.args[5].map(|r| self.expr_as(arg(r), &Ty::opt(Ty::func(vec![Ty::Float], Ty::Void))).unwrap());
+                let (pf, penv) = self.raw_opt_block(progress);
+                let done = self.expr_as(arg(info.args[6].unwrap()), &ft).unwrap();
+                let bx = self.box_closure(&ft, done);
+                let p = self.ptr_ty();
+                let f = self.declare_rt("tsl_upload", &[p.into(); 10], Some(self.i64().into()));
+                let args = [url.into(), from.into(), method.into(), headers.into(), hf.into(), henv.into(), pf.into(), penv.into(), adapter.into(), bx.into()];
+                let id = self.b.build_call(f, &args, "").unwrap().try_as_basic_value().basic();
+                self.release(url, &Ty::Str);
+                self.release(from, &Ty::Str);
+                self.release(method, &Ty::Str);
+                self.release(headers, &dict_t);
                 id
             }
             "download" => {

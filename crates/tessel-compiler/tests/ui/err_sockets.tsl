@@ -25,5 +25,9 @@ fn main() {
     resizeFile("f", 10) // error: needs its label `size:`
     resizeFile("f", size: 1.5) // error: expected `Int`, found `Float`
     stopHTTP("s") // error: expected `Int`, found `String`
+    request(url: "u", body: "a", bodyData: Data()) { r in } // error: sends `body:` or `bodyData:`, not both
+    request(url: "u", bodyData: "a") { r in } // error: expected `Data`, found `String`
+    upload(url: "u", from: "f", progress: { p in print(p + "%") }) { r in } // error: can't use `+` on `Float` and `String`
+    upload(url: "u") { r in } // error: missing `from:`
     print(n, a)
 }

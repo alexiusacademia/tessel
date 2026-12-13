@@ -1,0 +1,37 @@
+Root
+  View
+    VStack
+      HStack
+        Text "Layer roads"
+      HStack
+        Text "Layer rivers"
+list: true
+roads: true
+Root
+  View
+    VStack
+      HStack
+        Text "Layer roads"
+        Button "Style roads"
+      HStack
+        Text "Layer rivers"
+style roads
+roads: false
+rivers: true
+Root
+  View
+    VStack
+      HStack
+        Text "Layer roads"
+      HStack
+        Text "Layer rivers"
+        Button "Style rivers"
+rivers: false
+list: false
+Root
+  View
+    VStack
+      HStack
+        Text "Layer roads"
+      HStack
+        Text "Layer rivers"

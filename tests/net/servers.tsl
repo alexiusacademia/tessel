@@ -1,7 +1,7 @@
 // Networking against the two little servers the test starts (their ports
 // are in SLOW_PORT and ECHO_PORT): giving up a download and a request that
-// are under way, streamed bodies, redirects, download headers, and binary
-// WebSocket messages.
+// are under way, streamed bodies, redirects, download headers, bytes sent
+// and files uploaded, and binary WebSocket messages.
 
 fn main() {
     let slow = "http://127.0.0.1:{environment("SLOW_PORT") ?? ""}/slow"
@@ -79,6 +79,32 @@ fn main() {
     }) { ok in
         print("downloaded with a header: {ok} {readFile(saved) ?? ""}")
         deleteFile(saved)
+    }
+
+    // Bytes sent as a body, and a file uploaded (300 KB, bytes 0 to 255 over
+    // and over), with its progress.
+    let echo = "http://127.0.0.1:{environment("SLOW_PORT") ?? ""}/echo"
+    request(url: echo, method: "POST", bodyData: Data(bytes: [0, 1, 254, 255])) { r in
+        print("bytes sent: {r.status} {r.text}")
+    }
+    let file = joinPath(tempFolder(), "tessel-upload-test-{environment("SLOW_PORT") ?? ""}.bin")
+    var bytes: [Int] = []
+    for i in 0..300000 {
+        bytes.append(i % 256)
+    }
+    writeData(path: file, data: Data(bytes: bytes))
+    var fractions: [Float] = []
+    upload(url: echo, from: file, progress: { f in fractions.append(f) }) { r in
+        print("uploaded: {r.status} {r.text}")
+        var rising = true
+        for i in 1..fractions.count {
+            rising = rising && fractions[i] > fractions[i - 1]
+        }
+        print("upload progress: rising {rising}, ends at 1.0 {fractions.last == 1.0}, steps {fractions.count >= 3 && fractions.count <= 101}")
+        deleteFile(file)
+    }
+    upload(url: echo, from: joinPath(tempFolder(), "no-such-file-for-tessel.bin")) { r in
+        print("upload of a missing file: {r.status} {r.error.contains("no-such-file-for-tessel")}")
     }
 
     // The echo server sends back what it gets, text as text and bytes as bytes.

@@ -796,7 +796,7 @@ points each, of which only those near what shows are built. Put it in a
 ```text
 Table(rows: Int, rowHeight: Float = 24, selection: bind [Int] = …, sortColumn: bind Int = …,
       ascending: bind Bool = …, onSort: fn() = …, multiple: Bool = true, onOpen: fn(Int) = …,
-      columns: View)
+      reveal: Int? = nil, columns: View)
 ```
 
 Rows of the program's data in columns, under a header. The block gives the
@@ -814,6 +814,8 @@ columns, as [`TableColumn`](#tablecolumn)s (and nothing else). See
   `onSort`, which puts the program's rows in that order. Without
   `sortColumn`, titles aren't clicked.
 - A double-click on a row, or Enter, runs `onOpen` with its number.
+- When `reveal` changes to a row's number, the table scrolls as little as
+  it takes for that row to show (for a row the program selected itself).
 - The user can drag the edge between two titles to resize a column.
 - A table is flexible in both directions, and scrolls its rows; it's 320
   points tall when nothing limits it.

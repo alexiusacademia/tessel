@@ -1,5 +1,5 @@
-//! Networking: HTTP requests (`request`), downloads (`download`), giving
-//! them up (`cancelRequest`), and WebSockets (`openWebSocket`,
+//! Networking: HTTP requests (`request`), downloads (`download`), uploads
+//! (`upload`), giving them up (`cancelRequest`), and WebSockets (`openWebSocket`,
 //! `sendWebSocket`, `sendWebSocketData`, `closeWebSocket`).
 //!
 //! The work happens on background threads; results come back as events
@@ -52,12 +52,21 @@ struct Socket {
     send: mpsc::Sender<Outgoing>,
 }
 
-/// A `request` under way: its blocks.
+/// A `request` (or `upload`) under way: its blocks.
 struct Asked {
     on_headers: Option<Callback>,
     /// With it, the body comes in pieces as it arrives (a stream).
     on_data: Option<Callback>,
+    /// An upload's: how much of the file has been sent.
+    progress: Option<Callback>,
     done: Callback,
+}
+
+/// What a request sends.
+enum Body {
+    Bytes(Vec<u8>),
+    /// A file, read as it's sent (`upload`), and its size.
+    File(std::fs::File, u64),
 }
 
 /// A `download` under way: its blocks, and the file it writes to.
@@ -204,16 +213,18 @@ fn deliver_streamed(id: u64) {
 
 // ===== requests =====
 
-/// `request(url:method:headers:body:onHeaders:onData:done:)`. `headers` is
-/// a `[String: String]`; `onHeaders` and `done` are `adapter(box,
-/// *ResponseC)` (`onHeaders`' adapter null for none); `onData` is a
-/// `fn(Data)` closure, or null.
+/// `request(url:method:headers:body:bodyData:onHeaders:onData:done:)`.
+/// `headers` is a `[String: String]`; `body_data` is a `Data`, sent instead
+/// of `body` (null when not given); `onHeaders` and `done` are
+/// `adapter(box, *ResponseC)` (`onHeaders`' adapter null for none);
+/// `onData` is a `fn(Data)` closure, or null.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tsl_request(
     url: *const Str,
     method: *const Str,
     headers: *const crate::Dict,
     body: *const Str,
+    body_data: *const Str,
     headers_f: *const std::ffi::c_void,
     headers_env: *mut Header,
     data_f: *const std::ffi::c_void,
@@ -223,18 +234,23 @@ pub unsafe extern "C" fn tsl_request(
 ) -> i64 {
     let url = unsafe { str_text(url) }.to_string();
     let method = unsafe { str_text(method) }.to_uppercase();
-    let body = unsafe { str_text(body) }.as_bytes().to_vec();
+    let body = if body_data.is_null() {
+        unsafe { str_text(body) }.as_bytes().to_vec()
+    } else {
+        unsafe { crate::codec::data_bytes(body_data) }.to_vec()
+    };
     let headers = unsafe { pairs(headers) };
     let id = next_id();
     let asked = Asked {
         on_headers: optional(headers_f, headers_env),
         on_data: optional(data_f, data_env),
+        progress: None,
         done: Callback::new(f, env),
     };
     let (tell_headers, streaming) = (asked.on_headers.is_some(), asked.on_data.is_some());
     REQUESTS.with(|r| r.borrow_mut().insert(id, asked));
     std::thread::spawn(move || {
-        let result = run_request(id, &url, &method, &headers, body, tell_headers, streaming);
+        let result = run_request(id, &url, &method, &headers, Body::Bytes(body), tell_headers, streaming);
         finished(id);
         post(Event::Responded(id, result));
     });
@@ -276,17 +292,39 @@ impl Answer<'_> {
 }
 
 /// Sends a request (or opens a `file://` URL), up to the start of the body.
-fn ask<'a>(response: &'a mut Option<ureq::http::Response<ureq::Body>>, url: &str, method: &str, headers: &[(String, String)], body: Vec<u8>) -> Result<Answer<'a>, String> {
+/// `id` is the request's, for an upload's progress.
+fn ask<'a>(id: u64, response: &'a mut Option<ureq::http::Response<ureq::Body>>, url: &str, method: &str, headers: &[(String, String)], body: Body) -> Result<Answer<'a>, String> {
     use ureq::ResponseExt;
     if let Some(path) = url.strip_prefix("file://") {
+        if let Body::File(..) = body {
+            return Err("a file can't be uploaded to a file:// URL".into());
+        }
         return read_file(path, url, headers);
     }
     let mut builder = ureq::http::Request::builder().method(method).uri(url);
     for (k, v) in headers {
         builder = builder.header(k, v);
     }
-    let request = builder.body(body).map_err(|e| format!("invalid request: {e}"))?;
-    let r = response.insert(agent().run(request).map_err(|e| e.to_string())?);
+    let r = match body {
+        Body::Bytes(bytes) => {
+            let request = builder.body(bytes).map_err(|e| format!("invalid request: {e}"))?;
+            agent().run(request)
+        }
+        Body::File(file, size) => {
+            // Its length up front (not in chunks, which some servers refuse).
+            if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-length")) {
+                builder = builder.header("Content-Length", size.to_string());
+            }
+            let mut sending = Sending { id, file, size, sent: 0, reported: -1.0 };
+            let request = builder.body(ureq::SendBody::from_reader(&mut sending)).map_err(|e| format!("invalid request: {e}"))?;
+            let r = agent().run(request);
+            if r.is_ok() && sending.reported < 1.0 && !cancelled(id) {
+                post(Event::Progress(id, 1.0));
+            }
+            r
+        }
+    };
+    let r = response.insert(r.map_err(|e| if cancelled(id) { "cancelled".to_string() } else { e.to_string() })?);
     let status = r.status().as_u16() as i64;
     let headers = r.headers().iter().map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string())).collect();
     let url = r.get_uri().to_string();
@@ -294,9 +332,37 @@ fn ask<'a>(response: &'a mut Option<ureq::http::Response<ureq::Body>>, url: &str
     Ok(Answer { status, headers, url, body: Box::new(r.body_mut().with_config().limit(u64::MAX).reader()), size })
 }
 
-fn run_request(id: u64, url: &str, method: &str, headers: &[(String, String)], body: Vec<u8>, tell_headers: bool, streaming: bool) -> HttpResult {
+/// A file being uploaded, read as it's sent: tells the app how much has
+/// gone (in steps of at least 1%), and stops if the upload is cancelled.
+struct Sending {
+    id: u64,
+    file: std::fs::File,
+    size: u64,
+    sent: u64,
+    reported: f64,
+}
+
+impl Read for Sending {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if cancelled(self.id) {
+            return Err(std::io::Error::other("cancelled"));
+        }
+        let n = self.file.read(buf)?;
+        self.sent += n as u64;
+        if self.size > 0 {
+            let fraction = (self.sent as f64 / self.size as f64).min(1.0);
+            if fraction - self.reported >= 0.01 {
+                self.reported = fraction;
+                post(Event::Progress(self.id, fraction));
+            }
+        }
+        Ok(n)
+    }
+}
+
+fn run_request(id: u64, url: &str, method: &str, headers: &[(String, String)], body: Body, tell_headers: bool, streaming: bool) -> HttpResult {
     let mut response = None;
-    let mut answer = match ask(&mut response, url, method, headers, body) {
+    let mut answer = match ask(id, &mut response, url, method, headers, body) {
         Ok(a) => a,
         Err(e) => return failed(e),
     };
@@ -436,6 +502,54 @@ fn deliver_headers(id: u64, r: HttpResult) {
     }
 }
 
+// ===== uploads =====
+
+/// `upload(url:from:method:headers:onHeaders:progress:done:)`: sends the
+/// file `from` as a request's body, read as it goes. `onHeaders` and `done`
+/// are `adapter(box, *ResponseC)` (`onHeaders`' adapter null for none);
+/// `progress` is a `fn(Float)` closure, or null.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn tsl_upload(
+    url: *const Str,
+    from: *const Str,
+    method: *const Str,
+    headers: *const crate::Dict,
+    headers_f: *const std::ffi::c_void,
+    headers_env: *mut Header,
+    progress_f: *const std::ffi::c_void,
+    progress_env: *mut Header,
+    f: *const std::ffi::c_void,
+    env: *mut Header,
+) -> i64 {
+    let url = unsafe { str_text(url) }.to_string();
+    let from = unsafe { str_text(from) }.to_string();
+    let method = unsafe { str_text(method) }.to_uppercase();
+    let headers = unsafe { pairs(headers) };
+    let id = next_id();
+    let asked = Asked {
+        on_headers: optional(headers_f, headers_env),
+        on_data: None,
+        progress: optional(progress_f, progress_env),
+        done: Callback::new(f, env),
+    };
+    let tell_headers = asked.on_headers.is_some();
+    REQUESTS.with(|r| r.borrow_mut().insert(id, asked));
+    std::thread::spawn(move || {
+        let file = std::fs::File::open(&from).and_then(|f| {
+            let m = f.metadata()?;
+            if m.is_dir() { Err(std::io::Error::from(std::io::ErrorKind::IsADirectory)) } else { Ok((f, m.len())) }
+        });
+        let result = match file {
+            Ok((file, size)) => run_request(id, &url, &method, &headers, Body::File(file, size), tell_headers, false),
+            Err(e) => failed(format!("{from}: {e}")),
+        };
+        finished(id);
+        post(Event::Responded(id, result));
+    });
+    id as i64
+}
+
 // ===== downloads =====
 
 /// `download(url:to:headers:onHeaders:progress:done:)`: `onHeaders` is
@@ -478,7 +592,7 @@ pub unsafe extern "C" fn tsl_download(
 fn run_download(id: u64, url: &str, to: &str, part: &str, headers: &[(String, String)], tell_headers: bool) -> bool {
     // A local file (`file://`), or the body of a successful GET.
     let mut response = None;
-    let Ok(answer) = ask(&mut response, url, "GET", headers, Vec::new()) else { return false };
+    let Ok(answer) = ask(id, &mut response, url, "GET", headers, Body::Bytes(Vec::new())) else { return false };
     if tell_headers {
         post(Event::Headers(id, answer.head()));
     }
@@ -673,7 +787,9 @@ pub fn deliver(event: Event) {
         Event::Headers(id, r) => deliver_headers(id, r),
         Event::Chunk(id) => deliver_streamed(id),
         Event::Progress(id, fraction) => {
-            let cb = DOWNLOADS.with(|d| d.borrow().get(&id).and_then(|l| l.progress.clone()));
+            let cb = DOWNLOADS
+                .with(|d| d.borrow().get(&id).and_then(|l| l.progress.clone()))
+                .or_else(|| REQUESTS.with(|r| r.borrow().get(&id).and_then(|a| a.progress.clone())));
             if let Some(cb) = cb {
                 cb.call_with_float(fraction);
             }

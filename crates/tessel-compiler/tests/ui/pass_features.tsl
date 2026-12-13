@@ -76,6 +76,8 @@ app Showcase(title: "Showcase", autosave: true) {
                     Text("{ages[name] ?? 0} years")
                 }
                 .onTap { selected = name }
+                // Shown only while the pointer is over the row.
+                .onHover { inside in if inside { selected = name } }
             }
             if let name = selected {
                 Text("Selected: {name}")
@@ -96,6 +98,14 @@ app Showcase(title: "Showcase", autosave: true) {
         }
         Button("Grow") { grow() }
             .disabled(!enabled)
+        // A row scrolled into view when the program picks it.
+        Table(rows: names.count, reveal: names.count - 1) {
+            TableColumn("Name") { i in Text(names[i]) }
+        }
+        Button("Send") {
+            request(url: "https://example.com", method: "POST", bodyData: Data(bytes: [1, 2])) { r in print(r.status) }
+            upload(url: "https://example.com/f", from: "f.bin", progress: { p in print(p) }) { r in print(r.ok) }
+        }
     }
 
     fn grow() {

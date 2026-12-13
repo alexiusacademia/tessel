@@ -247,6 +247,38 @@ It works on any view, not only ones you can click. When views with a hover
 background are nested, only the innermost one under the pointer shows its
 hover background.
 
+To change what a view shows while the pointer is over it, not only its
+background, use `.onHover`. It's told `true` when the pointer comes over
+the view and `false` when it leaves, and can set a `state`. Here a row's
+button shows only on the row under the pointer, as in a list of map layers
+or mail:
+
+```tessel
+state hovered = ""
+
+for name in layers {
+    HStack {
+        Text(name)
+        Spacer()
+        if hovered == name {
+            Button(icon: .palette) { style(name) }
+        }
+    }
+    .padding(4)
+    .hoverBackground(.lightGray, radius: 4)
+    .onHover { inside in
+        if inside {
+            hovered = name
+        } else if hovered == name {
+            hovered = ""
+        }
+    }
+}
+```
+
+The row stays hovered while the pointer is on its button. See
+[`onHover`](/reference/modifiers/#onhover).
+
 ## Text alignment
 
 `.textAlignment(.leading | .center | .trailing)` lines up the lines of a

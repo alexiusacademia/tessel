@@ -1,0 +1,238 @@
+Root
+  View
+    VStack
+      HStack
+        Button "Pick 150"
+        Button "Pick 2"
+        Button "Pick 3"
+      Table ["Feature"] 200 rows, selected []
+        Scroll
+          LazyVStack 200 rows, built 0..13
+            Row 0
+              VStack
+                Text "Feature 0"
+            Row 1
+              VStack
+                Text "Feature 1"
+            Row 2
+              VStack
+                Text "Feature 2"
+            Row 3
+              VStack
+                Text "Feature 3"
+            Row 4
+              VStack
+                Text "Feature 4"
+            Row 5
+              VStack
+                Text "Feature 5"
+            Row 6
+              VStack
+                Text "Feature 6"
+            Row 7
+              VStack
+                Text "Feature 7"
+            Row 8
+              VStack
+                Text "Feature 8"
+            Row 9
+              VStack
+                Text "Feature 9"
+            Row 10
+              VStack
+                Text "Feature 10"
+            Row 11
+              VStack
+                Text "Feature 11"
+            Row 12
+              VStack
+                Text "Feature 12"
+Root
+  View
+    VStack
+      HStack
+        Button "Pick 150"
+        Button "Pick 2"
+        Button "Pick 3"
+      Table ["Feature"] 200 rows, selected [150]
+        Scroll
+          LazyVStack 200 rows, built 138..161
+            Row 138
+              VStack
+                Text "Feature 138"
+            Row 139
+              VStack
+                Text "Feature 139"
+            Row 140
+              VStack
+                Text "Feature 140"
+            Row 141
+              VStack
+                Text "Feature 141"
+            Row 142
+              VStack
+                Text "Feature 142"
+            Row 143
+              VStack
+                Text "Feature 143"
+            Row 144
+              VStack
+                Text "Feature 144"
+            Row 145
+              VStack
+                Text "Feature 145"
+            Row 146
+              VStack
+                Text "Feature 146"
+            Row 147
+              VStack
+                Text "Feature 147"
+            Row 148
+              VStack
+                Text "Feature 148"
+            Row 149
+              VStack
+                Text "Feature 149"
+            Row 150 selected
+              VStack
+                Text "Feature 150"
+            Row 151
+              VStack
+                Text "Feature 151"
+            Row 152
+              VStack
+                Text "Feature 152"
+            Row 153
+              VStack
+                Text "Feature 153"
+            Row 154
+              VStack
+                Text "Feature 154"
+            Row 155
+              VStack
+                Text "Feature 155"
+            Row 156
+              VStack
+                Text "Feature 156"
+            Row 157
+              VStack
+                Text "Feature 157"
+            Row 158
+              VStack
+                Text "Feature 158"
+            Row 159
+              VStack
+                Text "Feature 159"
+            Row 160
+              VStack
+                Text "Feature 160"
+Root
+  View
+    VStack
+      HStack
+        Button "Pick 150"
+        Button "Pick 2"
+        Button "Pick 3"
+      Table ["Feature"] 200 rows, selected [2]
+        Scroll
+          LazyVStack 200 rows, built 0..15
+            Row 0
+              VStack
+                Text "Feature 0"
+            Row 1
+              VStack
+                Text "Feature 1"
+            Row 2 selected
+              VStack
+                Text "Feature 2"
+            Row 3
+              VStack
+                Text "Feature 3"
+            Row 4
+              VStack
+                Text "Feature 4"
+            Row 5
+              VStack
+                Text "Feature 5"
+            Row 6
+              VStack
+                Text "Feature 6"
+            Row 7
+              VStack
+                Text "Feature 7"
+            Row 8
+              VStack
+                Text "Feature 8"
+            Row 9
+              VStack
+                Text "Feature 9"
+            Row 10
+              VStack
+                Text "Feature 10"
+            Row 11
+              VStack
+                Text "Feature 11"
+            Row 12
+              VStack
+                Text "Feature 12"
+            Row 13
+              VStack
+                Text "Feature 13"
+            Row 14
+              VStack
+                Text "Feature 14"
+Root
+  View
+    VStack
+      HStack
+        Button "Pick 150"
+        Button "Pick 2"
+        Button "Pick 3"
+      Table ["Feature"] 200 rows, selected [3]
+        Scroll
+          LazyVStack 200 rows, built 0..15
+            Row 0
+              VStack
+                Text "Feature 0"
+            Row 1
+              VStack
+                Text "Feature 1"
+            Row 2
+              VStack
+                Text "Feature 2"
+            Row 3 selected
+              VStack
+                Text "Feature 3"
+            Row 4
+              VStack
+                Text "Feature 4"
+            Row 5
+              VStack
+                Text "Feature 5"
+            Row 6
+              VStack
+                Text "Feature 6"
+            Row 7
+              VStack
+                Text "Feature 7"
+            Row 8
+              VStack
+                Text "Feature 8"
+            Row 9
+              VStack
+                Text "Feature 9"
+            Row 10
+              VStack
+                Text "Feature 10"
+            Row 11
+              VStack
+                Text "Feature 11"
+            Row 12
+              VStack
+                Text "Feature 12"
+            Row 13
+              VStack
+                Text "Feature 13"
+            Row 14
+              VStack
+                Text "Feature 14"

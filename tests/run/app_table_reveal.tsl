@@ -1,0 +1,30 @@
+// `Table(reveal:)`: when the program selects a row itself (as for a
+// feature clicked on a map), the table scrolls so it shows. A row that
+// already shows doesn't move the table, and the same row isn't shown
+// again until `reveal` changes.
+
+app Features(width: 320, height: 260) {
+    state selection: [Int] = []
+    state reveal: Int? = nil
+
+    VStack(spacing: 8) {
+        HStack(spacing: 8) {
+            Button("Pick 150") {
+                selection = [150]
+                reveal = 150
+            }
+            Button("Pick 2") {
+                selection = [2]
+                reveal = 2
+            }
+            Button("Pick 3") {
+                selection = [3]
+                reveal = 3
+            }
+        }
+        Table(rows: 200, selection: selection, reveal: reveal) {
+            TableColumn("Feature") { i in Text("Feature {i}") }
+        }
+        .frame(height: 80)
+    }
+}

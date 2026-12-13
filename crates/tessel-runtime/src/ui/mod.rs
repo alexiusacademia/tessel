@@ -137,6 +137,12 @@ impl Callback {
         f(self.env, arg)
     }
 
+    /// Runs a closure taking one `Bool`: `void fn(env, i1)`.
+    pub fn call_with_bool(&self, arg: bool) {
+        let f: extern "C" fn(*mut Header, bool) = unsafe { std::mem::transmute(self.f) };
+        f(self.env, arg);
+    }
+
     /// Runs a closure taking two `Float`s: `void fn(env, f64, f64)`.
     pub fn call_with_floats(&self, a: f64, b: f64) {
         let f: extern "C" fn(*mut Header, f64, f64) = unsafe { std::mem::transmute(self.f) };
@@ -493,6 +499,9 @@ pub struct Mods {
     /// `.onResize { width, height in … }`: called with the view's size
     /// (inside its padding) when it's first laid out, and when it changes.
     pub on_resize: Option<Callback>,
+    /// `.onHover { inside in … }`: called with true when the pointer comes
+    /// over the view (or anything in it), and false when it leaves.
+    pub on_hover: Option<Callback>,
     /// `.contextMenu { … }`: the menu a right click (or Ctrl-click) on the
     /// view opens: a `MenuList`.
     pub context_menu: Option<Box<Node>>,
@@ -585,6 +594,7 @@ impl Mods {
             tooltip,
             access_label,
             on_resize,
+            on_hover,
             context_menu,
             menu_bar,
             status_bar,
@@ -657,6 +667,7 @@ impl Mods {
         or(&mut m.tooltip, tooltip);
         or(&mut m.access_label, access_label);
         or(&mut m.on_resize, on_resize);
+        or(&mut m.on_hover, on_hover);
         or(&mut m.context_menu, context_menu);
         or(&mut m.menu_bar, menu_bar);
         or(&mut m.status_bar, status_bar);
@@ -2196,6 +2207,13 @@ pub unsafe extern "C" fn tsl_ui_drop_target(f: *const c_void, env: *mut Header, 
 pub unsafe extern "C" fn tsl_ui_on_resize(f: *const c_void, env: *mut Header) {
     let cb = Callback::new(f, env);
     modify(|m| m.on_resize = Some(cb));
+}
+
+/// `.onHover { inside in … }`: `f` is called as `f(env, inside)`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tsl_ui_on_hover(f: *const c_void, env: *mut Header) {
+    let cb = Callback::new(f, env);
+    modify(|m| m.on_hover = Some(cb));
 }
 
 /// `.accessibilityLabel("…")`: what a screen reader calls the view.
