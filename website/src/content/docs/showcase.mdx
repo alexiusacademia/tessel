@@ -20,6 +20,7 @@ import terrace from '../../assets/showcase/terrace.jpg';
 import forma from '../../assets/showcase/forma.jpg';
 import swarm from '../../assets/showcase/swarm.jpg';
 import subtle from '../../assets/showcase/subtle.jpg';
+import mapline from '../../assets/showcase/mapline.jpg';
 import ide from '../../assets/screens/ide.png';
 
 Tessel is made for real desktop apps, and the best proof is apps people use.
@@ -130,6 +131,33 @@ source.
 
 <LinkButton href="https://subtle.syncster.dev/" icon="external">subtle.syncster.dev</LinkButton>
 <LinkButton href="https://github.com/alexiusacademia/subtle" variant="secondary" icon="github">Source</LinkButton>
+
+</section>
+
+<section>
+
+<Image src={mapline} loading="eager" alt="Mapline showing Philippine cities labelled on a basemap, with the layers pane at the side and the cities' attribute table under the map" />
+
+## Mapline
+
+A map viewer and editor. Mapline opens shapefiles, GeoPackages, GeoTIFFs,
+KML and KMZ, GPX and CSVs of coordinates over a basemap; draws and edits
+points, lines and polygons; styles and labels them; and has an attribute table
+with filters, computed columns (formulas, areas, lengths) and exports to
+Excel, Tally and PDF. It measures on the ellipsoid, shows the elevation under
+the mouse, and plots the map on paper with a title block, a legend and a map
+book of sheets.
+
+Maps can be shared on Mapline Cloud and edited by several people at once:
+each edit travels as an operation, the server puts them in one order, and
+everyone sees the others' changes and pointers as they happen. The service is
+Tessel too, written with the [`web`](https://tessel-packages.syncster.dev)
+library: sign-in, projects, files and the live rooms over WebSockets.
+
+About 14,400 lines of Tessel for the app and 1,600 for the service, on the
+[`cartography`](https://tessel-packages.syncster.dev) library for the maps.
+
+<LinkButton href="https://mapline.syncster.dev/" icon="external">mapline.syncster.dev</LinkButton>
 
 </section>
 
