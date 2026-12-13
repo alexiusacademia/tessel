@@ -11,6 +11,27 @@ Tessel's first releases came quickly, several on some days, so each day's
 are listed together under its last version. See
 [How Tessel is made](/about/roadmap/#how-tessel-is-made).
 
+## 0.27.0
+
+*December 14, 2026*
+
+**New:**
+
+- **`.onHover { inside in … }`** tells a view when the pointer comes over
+  it and when it leaves, so a row can show its buttons only while the
+  pointer is on it. The row stays hovered while the pointer is on its own
+  button. See [Hover backgrounds](/ui/styling/#hover-backgrounds).
+  ([#97](https://github.com/alexiusacademia/tessel/issues/97))
+- **`Table(reveal:)`** scrolls a row into view when it changes, for a row
+  the program selects itself, such as a feature clicked on a map. See
+  [Showing a row the program picks](/ui/tables/#showing-a-row-the-program-picks).
+  ([#96](https://github.com/alexiusacademia/tessel/issues/96))
+- **Sending files and bytes:** `upload(url:from:progress:done:)` sends a
+  file from the disk as it's read, with its progress, so a big file never
+  has to fit in memory; `request(…, bodyData:)` sends bytes you already
+  have. See [Uploading files](/ui/async/#uploading-files).
+  ([#95](https://github.com/alexiusacademia/tessel/issues/95))
+
 ## 0.26.0
 
 *December 12, 2026*
