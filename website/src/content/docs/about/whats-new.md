@@ -11,6 +11,25 @@ Tessel's first releases came quickly, several on some days, so each day's
 are listed together under its last version. See
 [How Tessel is made](/about/roadmap/#how-tessel-is-made).
 
+## 0.28.0
+
+*December 21, 2026*
+
+**New:**
+
+- **Web pages that talk to the app:** a `WebView`'s page sends the app
+  messages with `tessel.postMessage(value)`, which its new `onMessage:`
+  block gets, and `runJavaScript("…", in: "map") { result in … }` runs
+  JavaScript in the page and gives back its value as JSON (waiting for a
+  promise). `onLoad:` is told when each page has loaded, and `script:` runs
+  in every page before its own scripts. Web maps, chart libraries and
+  editors written for the web can now be part of an app. See
+  [Talking to the page](/ui/web/#talking-to-the-page), and the
+  [webview](https://tessel-packages.syncster.dev/webview/) library, which
+  adds calls both ways on top.
+- **`webmessage "text"`** in a [headless run](/ui/testing/) stands in for a
+  page's message, to test what an app does with it.
+
 ## 0.27.0
 
 *December 14, 2026*
