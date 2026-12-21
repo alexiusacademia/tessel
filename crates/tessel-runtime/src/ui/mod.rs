@@ -282,7 +282,7 @@ pub enum Kind {
     Divider,
     /// `WebView(url:html:)`: a web page, shown by a view of the system's put
     /// over this one (see `webview`).
-    WebView { url: String, html: String },
+    WebView { url: String, html: String, script: String, blocks: webview::Blocks },
     /// `VideoPlayer(path, playing:position:controls:loop:volume:)`: a video,
     /// drawn by the runtime (see `media`). `playing` locates a `Bool` and
     /// `position` a `Float` (seconds), when they're bound.
@@ -1325,11 +1325,23 @@ pub unsafe extern "C" fn tsl_ui_text_field(
     with_builder(|b| b.leaf(Kind::TextField { placeholder, text, secure, lines, search, on_change }));
 }
 
-/// `WebView(url:html:)`.
+/// `WebView(url:html:script:onMessage:onLoad:)`: `msg_f` and `load_f` are
+/// `fn(String)` closures, or null when not given.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tsl_ui_web_view(url: *const Str, html: *const Str) {
-    let (url, html) = unsafe { (text_of(url), text_of(html)) };
-    with_builder(|b| b.leaf(Kind::WebView { url, html }));
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn tsl_ui_web_view(
+    url: *const Str,
+    html: *const Str,
+    script: *const Str,
+    msg_f: *const c_void,
+    msg_env: *mut Header,
+    load_f: *const c_void,
+    load_env: *mut Header,
+) {
+    let (url, html, script) = unsafe { (text_of(url), text_of(html), text_of(script)) };
+    let given = |f: *const c_void, env| (!f.is_null()).then(|| Callback::new(f, env));
+    let blocks = webview::Blocks { on_message: given(msg_f, msg_env), on_load: given(load_f, load_env) };
+    with_builder(|b| b.leaf(Kind::WebView { url, html, script, blocks }));
 }
 
 /// `VideoPlayer(path, playing:position:controls:loop:volume:)`. The

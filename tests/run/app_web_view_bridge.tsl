@@ -1,0 +1,32 @@
+// A web view's blocks in a headless run, where no page runs: `onLoad` is
+// told what it would load, `runJavaScript` gets no result (nil), and
+// `webmessage` stands in for the page's `tessel.postMessage`.
+
+struct Point {
+    x: Int
+    y: Int
+}
+
+app Bridge(width: 320, height: 240) {
+    state url = "https://example.com/map"
+    state last = "nothing"
+
+    VStack {
+        Text("last: {last}")
+        Button("Other page") { url = "https://example.com/other" }
+        WebView(url: url, script: "window.fromApp = 1", onMessage: { text in
+            if let p: Point = fromJson(text) {
+                last = "point {p.x}, {p.y}"
+            } else {
+                last = text
+            }
+        }, onLoad: { address in
+            print("loaded {address}")
+            runJavaScript("1 + 1", in: "map") { r in print("result: {r ?? "nil"}") }
+        })
+        .id("map")
+        Button("Run elsewhere") {
+            runJavaScript("1", in: "nowhere") { r in print("nowhere: {r ?? "nil"}") }
+        }
+    }
+}

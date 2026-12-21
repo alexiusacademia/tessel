@@ -1,0 +1,19 @@
+loaded https://example.com/map
+result: nil
+Root
+  View
+    VStack
+      Text "last: ready"
+      Button "Other page"
+      WebView "https://example.com/map"
+      Button "Run elsewhere"
+Root
+  View
+    VStack
+      Text "last: point 3, 4"
+      Button "Other page"
+      WebView "https://example.com/map"
+      Button "Run elsewhere"
+loaded https://example.com/other
+result: nil
+nowhere: nil

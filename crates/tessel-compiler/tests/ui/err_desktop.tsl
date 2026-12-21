@@ -13,11 +13,17 @@ app Desk {
         }
         VideoPlayer("clip.mp4", playing: true) // error: needs something it can change
         WebView(url: 3) // error: expected `String`, found `Int`
+        WebView(url: "a", onMessage: { text in print(text + 1) }) // error: can't use `+` on `String` and `Int`
+        WebView(html: "<p>", onLoad: { a, b in }) // error: should take 1 parameter(s)
+        WebView(url: "a", script: 3) // error: expected `String`, found `Int`
         Button("Go") {
             let s = playSound("ding.wav")
             s.rewind() // error: `Sound` has no method `rewind`
             showNotification(3) // error: expected `String`, found `Int`
             setFullScreen("yes") // error: expected `Bool`, found `String`
+            runJavaScript("1", in: true) // error: `runJavaScript` needs an `Int` or `String`, found `Bool`
+            runJavaScript("1") // error: missing `in:`
+            runJavaScript("1", in: "map") { r in print(r + "!") } // error: can't use `+` on `String?` and `String`
         }
     }
     .trayIcon(.rocket) { // error: `IconName` has no case `.rocket`

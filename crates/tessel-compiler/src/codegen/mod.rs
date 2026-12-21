@@ -1827,7 +1827,8 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             "tsl_ui_begin_grid" => (vec![i32t, f64t, f64t], None),
             "tsl_ui_begin_grid_row" => (vec![], None),
             "tsl_ui_rich_editor" => (vec![i, p, p, p], None),
-            "tsl_ui_web_view" => (vec![p, p], None),
+            "tsl_ui_web_view" => (vec![p, p, p, p, p, p, p], None),
+            "tsl_run_javascript" => (vec![p, i, p, p], None),
             "tsl_ui_video" => (vec![p, p, p, p, p, i8t, i8t, f64t], None),
             "tsl_ui_grid_cell_columns" | "tsl_ui_line_limit" => (vec![i], None),
             "tsl_ui_grid_column_alignment" => (vec![i32t], None),
@@ -7461,6 +7462,33 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
                     None => self.ctx.i32_type().const_zero().into(),
                 };
                 self.call_rt("tsl_scroll_to", &[ids[0], align, within, scoped]);
+                None
+            }
+            "runJavaScript" => {
+                let script = self.expr_as(arg(info.args[0].unwrap()), &Ty::Str).unwrap();
+                // The web view's `.id`, as a number (a `String`'s hash, as `.id` does).
+                let x = arg(info.args[1].unwrap());
+                let t = self.ty(x);
+                let v = self.expr(x).unwrap();
+                let id = if t == Ty::Str { self.call_rt("tsl_str_hash", &[v]).unwrap() } else { v };
+                if t == Ty::Str {
+                    self.release(v, &t);
+                }
+                // `done`, boxed for `fetch`'s adapter, or nulls.
+                let (f, env): (Val, Val) = match info.args[2] {
+                    Some(r) => {
+                        let ft = Ty::func(vec![Ty::opt(Ty::Str)], Ty::Void);
+                        let done = self.expr_as(arg(r), &ft).unwrap();
+                        let ti = self.type_info(&ft);
+                        let bx = self.call_rt("tsl_box_new", &[ti.into()]).unwrap().into_pointer_value();
+                        let data = self.box_data(bx);
+                        self.b.build_store(data, done).unwrap();
+                        (self.fetch_adapter().into(), bx.into())
+                    }
+                    None => (self.ptr_ty().const_null().into(), self.ptr_ty().const_null().into()),
+                };
+                self.call_rt("tsl_run_javascript", &[script, id, f, env]);
+                self.release(script, &Ty::Str);
                 None
             }
             "startEditing" => {

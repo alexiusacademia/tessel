@@ -296,7 +296,13 @@ impl Builtins {
                 P::new("text", Ty::Str).bind(),
                 P::new("onChange", Ty::func(vec![], Ty::Void)).default(),
             ],
-            "WebView" => vec![P::new("url", Ty::Str).default(), P::new("html", Ty::Str).default()],
+            "WebView" => vec![
+                P::new("url", Ty::Str).default(),
+                P::new("html", Ty::Str).default(),
+                P::new("script", Ty::Str).default(),
+                P::new("onMessage", Ty::func(vec![Ty::Str], Ty::Void)).default(),
+                P::new("onLoad", Ty::func(vec![Ty::Str], Ty::Void)).default(),
+            ],
             "VideoPlayer" => vec![
                 P::unlabeled("path", Ty::Str),
                 P::new("playing", Ty::Bool).bind().default(),
@@ -730,6 +736,15 @@ impl Builtins {
                 params: vec![P::unlabeled("id", Ty::Any), P::new("in", Ty::Any).default(), P::new("align", SCROLL_ALIGN).default()],
                 ret: Ty::Void,
             },
+            // `in:` is an `Int` or a `String` (checked specially).
+            "runJavaScript" => FnSig {
+                params: vec![
+                    P::unlabeled("script", Ty::Str),
+                    P::new("in", Ty::Any),
+                    P::new("done", Ty::func(vec![Ty::opt(Ty::Str)], Ty::Void)).default(),
+                ],
+                ret: Ty::Void,
+            },
             // `id` is an `Int` or a `String` (checked specially).
             "startEditing" => FnSig { params: vec![P::unlabeled("id", Ty::Any)], ret: Ty::Void },
             "copyToClipboard" => FnSig { params: vec![P::unlabeled("text", Ty::Str)], ret: Ty::Bool },
@@ -1002,7 +1017,7 @@ pub const FUNCTION_NAMES: &[&str] = &[
     "floor", "ceil", "round", "abs", "min", "max", "openFile", "saveFile", "Data", "readData", "writeData", "appendData",
     "toJson", "fromJson", "toBinary", "fromBinary", "now", "randomFloat", "formatDate", "parseDate", "date",
     "every", "stopTimer", "random", "randomBytes", "appendFile", "copyFile", "fileSize", "modifiedTime", "homeFolder",
-    "documentsFolder", "tempFolder", "appPath", "appFolder", "scrollTo", "startEditing", "__richId", "__richMarks", "__richApply", "platform", "appDataFolder", "joinPath", "arguments", "exit", "openURL",
+    "documentsFolder", "tempFolder", "appPath", "appFolder", "scrollTo", "startEditing", "runJavaScript", "__richId", "__richMarks", "__richApply", "platform", "appDataFolder", "joinPath", "arguments", "exit", "openURL",
     "copyToClipboard", "clipboardText", "decodeBase64", "request", "download", "upload", "openWebSocket", "sendWebSocket",
     "closeWebSocket", "background", "printError", "readLine", "readInput", "__lastError", "__clearError", "Set", "zip",
     "isDarkMode", "addToDate", "daysBetween", "timeZoneOffset", "localTimeZone", "timeZones", "fontFamilies", "chooseFolder", "__openFiles", "__messageDialog", "__printFile", "__dateParts",

@@ -242,13 +242,21 @@ VideoPlayer("intro.mp4", playing: playing, position: at)
 ## WebView
 
 ```text
-WebView(url: String = "", html: String = "")
+WebView(url: String = "", html: String = "", script: String = "",
+        onMessage: fn(String) = …, onLoad: fn(String) = …)
 ```
 
 A web page (or an HTML file, or HTML of the program's own), shown by the
 system's browser engine in a view of the system's over the window. It takes
 all the space it's offered, and loads again when `url` or `html` changes.
 See [Web pages](/ui/web/).
+
+- `onMessage` gets what the page sends with `tessel.postMessage(value)`: a
+  string as it is, anything else as JSON.
+- `onLoad` is told the page's address each time a page finishes loading.
+- `script` runs in every page before the page's own scripts.
+- [`runJavaScript`](/reference/stdlib/#runjavascript) runs a script in the
+  page of the web view with that `.id`.
 
 ## RichTextEditor
 

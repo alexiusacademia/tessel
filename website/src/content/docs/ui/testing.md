@@ -76,6 +76,7 @@ opens a window as usual.
 | `click editor "print(\|count"` | Clicks in a [code editor](/ui/code-editor/)'s text, where it first has this text: the caret goes before the character after the `\|` (or the first one, without a `\|`). It's the editor being edited, or else the first one shown. `click cmd editor "…"` is a Cmd-click there, for [`onDefinition`](/ui/code-editor/#understanding-code). |
 | `hover "Save"` | Moves the mouse pointer over the first view with this label, to show [hover backgrounds](/ui/styling/#hover-backgrounds). |
 | `hover 40 60` | Moves the pointer to a point. |
+| `webmessage "text"` | The first web view's page sends `text`, as its `tessel.postMessage` would, to its [`onMessage`](/ui/web/#talking-to-the-page). Write a quote in it as `\"`. |
 | `hover editor "le\|t count"` | Moves the pointer over a character of a code editor's text, found as `click editor` finds it, for its [`onHover`](/ui/code-editor/#understanding-code). |
 | `close "main.tsl"` | Clicks the close button of the tab with this title. |
 | `clicktext 3 5` | Clicks at line 3, column 5 (both from 1) of the [code editor](/ui/code-editor/) being edited, or of the first one. `clicktext alt 3 5` adds a cursor there, `clicktext shift 3 5` selects up to there. |

@@ -1,0 +1,9 @@
+wait 0.1
+webmessage "ready"
+tree
+webmessage "{\"x\": 3, \"y\": 4}"
+tree
+click "Other page"
+wait 0.1
+click "Run elsewhere"
+wait 0.1

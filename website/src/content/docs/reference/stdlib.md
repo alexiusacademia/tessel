@@ -2176,6 +2176,33 @@ block can be edited. A code editor goes on with the selection it had (see
 [Finding text](/ui/code-editor/#finding-text)); a text field gets the cursor
 at its end.
 
+### runJavaScript
+
+```text
+runJavaScript(_ script: String, in id: Int or String, done: fn(String?) = …)
+```
+
+Runs JavaScript in the page of the [`WebView`](/reference/views/#webview)
+with this [`.id`](/reference/modifiers/#id) (or the first one inside the
+view with it). `done` gets the script's value as JSON, or `nil` if the
+script failed (or there's no such web view, or it's a headless run).
+
+```tessel
+WebView(url: "chart.html").id("chart")
+…
+Button("Total") {
+    runJavaScript("chart.data.datasets[0].data.reduce((a, b) => a + b, 0)", in: "chart") { r in
+        total = r ?? "?"
+    }
+}
+```
+
+- A script that gives a promise is waited for: `await` works in the page's
+  own `async` functions.
+- While the page is loading, the script waits for it to load.
+- A value JSON can't hold (a function, a DOM node) gives `"null"` or `"{}"`.
+- See [Talking to the page](/ui/web/#talking-to-the-page).
+
 ### openURL
 
 ```text

@@ -310,6 +310,13 @@ enum Event {
     Socket(sockets::Note),
     /// A worker's server stopped: its loop ends (see `threads`).
     Stop,
+    /// What a web view's page did (see `webview`), by the view's key.
+    Web(u64, super::webview::WebEvent),
+}
+
+/// Hands what a web view's page did to the main thread's loop.
+pub(super) fn post_web(key: u64, event: super::webview::WebEvent) {
+    post_main(Event::Web(key, event));
 }
 
 /// Waits until background work posts an event, or `limit` passes (without
@@ -652,6 +659,7 @@ fn deliver_background() -> bool {
                 f();
             }
             Event::Socket(note) => sockets::deliver(note),
+            Event::Web(key, e) => super::webview::deliver(key, e),
             Event::Stop => threads::stop_this(),
             other => net::deliver(other),
         }
@@ -900,6 +908,7 @@ fn jobs_busy() -> bool {
         || COMMANDS.with(|c| c.borrow().keys().any(|id| !written_to.contains(id)))
         || COMPUTING.with(|c| !c.borrow().is_empty())
         || net::working()
+        || super::webview::busy()
 }
 
 /// Anything running at all: background work, open WebSockets, commands
@@ -1463,6 +1472,15 @@ impl App {
         }
         // (A view that isn't there isn't scrolled to later.)
         SCROLL_TARGET.with(|t| t.set(None));
+        // The web views of every window, and the scripts asked for in them.
+        let mut webs = Vec::new();
+        let mut ids = Vec::new();
+        self.each_surface(|a| a.collect_web_views(&mut webs, &mut ids));
+        super::webview::register(webs);
+        for r in super::webview::take_requests() {
+            let key = ids.iter().find(|(id, _)| *id == r.id).map(|(_, key)| *key);
+            super::webview::run(key, &r.script, r.done);
+        }
         let mut picker_shown = false;
         self.each_surface(|a| {
             // The keyboard leaves a control that's gone.
@@ -4418,16 +4436,48 @@ impl App {
 
     // ===== web views =====
 
+    /// Adds this window's web views to `out` (key, what they show, their
+    /// blocks), and to `ids` the `.id`s they answer to: their own, and those
+    /// of the views around them.
+    fn collect_web_views(&self, out: &mut Vec<(u64, String, String, super::webview::Blocks)>, ids: &mut Vec<(u64, u64)>) {
+        fn visit(n: &Node, around: &mut Vec<u64>, out: &mut Vec<(u64, String, String, super::webview::Blocks)>, ids: &mut Vec<(u64, u64)>) {
+            if n.mods.hidden {
+                return;
+            }
+            if let Some(id) = n.id {
+                around.push(id);
+            }
+            if let Kind::WebView { url, html, blocks, .. } = &n.kind {
+                out.push((n.key, url.clone(), html.clone(), blocks.clone()));
+                // (The innermost first: its own `.id`.)
+                for id in around.iter().rev() {
+                    if !ids.iter().any(|(i, _)| i == id) {
+                        ids.push((*id, n.key));
+                    }
+                }
+            }
+            for c in n.visible_children() {
+                visit(c, around, out, ids);
+            }
+            if n.id.is_some() {
+                around.pop();
+            }
+        }
+        if let Some(t) = &self.tree {
+            visit(t, &mut Vec::new(), out, ids);
+        }
+    }
+
     /// The web views showing in this window (by key): what they show, and where.
     fn web_views(&self) -> HashMap<u64, super::webview::Wanted> {
         fn visit(n: &Node, clip: Rect, out: &mut HashMap<u64, super::webview::Wanted>) {
             if n.mods.hidden {
                 return;
             }
-            if let Kind::WebView { url, html } = &n.kind {
+            if let Kind::WebView { url, html, script, .. } = &n.kind {
                 let r = n.layout.rect.inset_by(n.mods.padding);
                 let visible = r.w > 0.0 && r.h > 0.0 && r.x < clip.x + clip.w && r.y < clip.y + clip.h && r.x + r.w > clip.x && r.y + r.h > clip.y;
-                out.insert(n.key, super::webview::Wanted { url: url.clone(), html: html.clone(), rect: r, visible });
+                out.insert(n.key, super::webview::Wanted { url: url.clone(), html: html.clone(), script: script.clone(), rect: r, visible });
             }
             for c in n.visible_children() {
                 visit(c, clip, out);
@@ -6224,7 +6274,7 @@ impl App {
                     }
                     out
                 }
-                Kind::WebView { url, html } => {
+                Kind::WebView { url, html, .. } => {
                     if url.is_empty() { format!("WebView html {:?}", html.chars().take(40).collect::<String>()) } else { format!("WebView {url:?}") }
                 }
                 Kind::Video { path, .. } => {
@@ -6617,6 +6667,7 @@ fn quoted(text: &str) -> Vec<String> {
 }
 
 fn run_script(app: App, script: &str) -> i32 {
+    super::webview::set_headless();
     let mut app = app;
     let code = script_steps(&mut app, script);
     drop(app);
@@ -6919,6 +6970,24 @@ fn script_steps(app: &mut App, script: &str) -> i32 {
             // The user closes the window (`.onCloseRequest` may keep it open).
             "close" if rest == "window" => app.request_close(),
             "quit" => app.request_quit(),
+            // `webmessage "text"`: the first web view's page sends `text`, as
+            // `tessel.postMessage` would (no page runs in a headless run).
+            "webmessage" => {
+                app.update();
+                fn first(n: &Node) -> Option<u64> {
+                    if matches!(n.kind, Kind::WebView { .. }) {
+                        return Some(n.key);
+                    }
+                    n.visible_children().iter().find_map(first)
+                }
+                let Some(key) = app.tree.as_ref().and_then(first) else {
+                    eprintln!("script: there's no web view for `{cmd}`");
+                    return 2;
+                };
+                let text = rest.strip_prefix('"').and_then(|t| t.strip_suffix('"')).unwrap_or(rest).replace("\\\"", "\"");
+                super::webview::deliver_now(key, super::webview::WebEvent::Message(text));
+                app.dirty = true;
+            }
             "close" => match app.find_tab_close(rest.trim_matches('"')) {
                 Some((x, y)) => app.click(x, y),
                 None => {
@@ -8798,6 +8867,11 @@ impl ApplicationHandler for WindowApp {
             self.app.dirty = true;
         }
         if fire_timers_for_ui() {
+            self.app.dirty = true;
+        }
+        // (A script for a web view asked for by a block that changed no
+        // state, such as a timer's, is sent when the app next updates.)
+        if super::webview::requested() {
             self.app.dirty = true;
         }
         // Sounds and videos playing: the next picture, soon.

@@ -711,10 +711,16 @@ impl<'ctx, 'a> Gen<'ctx, 'a> {
             }
             "WebView" => {
                 self.needs_x11 = true;
-                let (url, html) = (string(self, a(0)), string(self, a(1)));
-                self.call_rt("tsl_ui_web_view", &[url, html]);
+                let (url, html, script) = (string(self, a(0)), string(self, a(1)), string(self, a(2)));
+                let mut all = vec![url, html, script];
+                for i in 3..5 {
+                    let block = a(i).map(|x| self.expr_as(x, &Ty::func(vec![Ty::Str], Ty::Void)).unwrap());
+                    all.extend(self.closure_parts(block));
+                }
+                self.call_rt("tsl_ui_web_view", &all);
                 self.release(url, &Ty::Str);
                 self.release(html, &Ty::Str);
+                self.release(script, &Ty::Str);
             }
             "VideoPlayer" => {
                 let path = string(self, a(0));

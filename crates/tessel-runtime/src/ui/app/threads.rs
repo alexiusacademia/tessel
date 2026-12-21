@@ -135,7 +135,7 @@ pub(super) fn route(event: Event) -> Option<Event> {
         | Event::Message(id, _)
         | Event::Bytes(id, _)
         | Event::JobProgress(id) => (*id, false),
-        Event::Socket(_) | Event::Call(_) | Event::Stop => return Some(event),
+        Event::Socket(_) | Event::Call(_) | Event::Stop | Event::Web(..) => return Some(event),
     };
     let Some(mb) = owner(id) else { return Some(event) };
     if last {

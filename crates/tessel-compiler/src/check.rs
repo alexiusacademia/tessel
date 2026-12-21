@@ -3977,6 +3977,19 @@ impl Checker<'_> {
                         }
                         return ret;
                     }
+                    "runJavaScript" => {
+                        let sig = self.builtins.function(n).unwrap();
+                        self.args(&what, &sig.params, args, trailing, span);
+                        if let Some(a) = args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "in")) {
+                            let t = self.types.get(&a.value.id).cloned().unwrap_or(Ty::Error);
+                            if !matches!(t, Ty::Int | Ty::Str | Ty::Error) {
+                                let what = self.a(&t);
+                                self.error(a.value.span, format!("`runJavaScript` needs an `Int` or `String`, found {what}"))
+                                    .help("give `in:` the `.id(…)` of the web view");
+                            }
+                        }
+                        return Ty::Void;
+                    }
                     "startEditing" => {
                         let sig = self.builtins.function(n).unwrap();
                         self.args(&what, &sig.params, args, trailing, span);
