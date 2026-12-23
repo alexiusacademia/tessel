@@ -1,0 +1,4 @@
+20 round trips: fast
+burst of 50 in order: true
+large message echoed whole: true
+client closed: closed

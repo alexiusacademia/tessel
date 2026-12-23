@@ -50,6 +50,18 @@ struct Socket {
     on_data: Option<Callback>,
     on_close: Callback,
     send: mpsc::Sender<Outgoing>,
+    /// Wakes the socket's thread, so a message sent goes out at once.
+    wake: Option<std::sync::Arc<mio::Waker>>,
+}
+
+impl Socket {
+    fn queue(&self, message: Outgoing) -> bool {
+        let ok = self.send.send(message).is_ok();
+        if let (true, Some(wake)) = (ok, &self.wake) {
+            let _ = wake.wake();
+        }
+        ok
+    }
 }
 
 /// A `request` (or `upload`) under way: its blocks.
@@ -676,71 +688,134 @@ pub unsafe extern "C" fn tsl_open_web_socket(
     let url = unsafe { str_text(url) }.to_string();
     let id = next_id();
     let (tx, rx) = mpsc::channel();
+    // The thread waits on this poll; the waker interrupts it for a send.
+    let waiting = mio::Poll::new().and_then(|poll| Ok((std::sync::Arc::new(mio::Waker::new(poll.registry(), WS_WAKE)?), poll)));
+    let (wake, poll) = match waiting {
+        Ok((wake, poll)) => (Some(wake), Some(poll)),
+        Err(_) => (None, None),
+    };
     let socket = Socket {
         on_message: Callback::new(msg_f, msg_env),
         on_data: (!data_f.is_null()).then(|| Callback::new(data_f, data_env)),
         on_close: Callback::new(close_f, close_env),
         send: tx,
+        wake,
     };
     SOCKETS.with(|s| s.borrow_mut().insert(id, socket));
     std::thread::spawn(move || {
-        let reason = run_socket(id, &url, rx);
+        let reason = match poll {
+            Some(poll) => run_socket(id, &url, rx, poll),
+            None => "couldn't connect: can't wait on the socket".into(),
+        };
         post(Event::Closed(id, reason));
     });
     id as i64
 }
 
-fn run_socket(id: u64, url: &str, rx: mpsc::Receiver<Outgoing>) -> String {
+/// The tokens of a WebSocket client's poll: its waker and its socket.
+const WS_WAKE: mio::Token = mio::Token(0);
+const WS_STREAM: mio::Token = mio::Token(1);
+
+/// A WebSocket client's thread. After connecting, the socket is non-blocking
+/// and the thread waits (with mio) until it's readable or writable, or until
+/// `sendWebSocket` wakes it, so messages to send go out at once (issue #102:
+/// they used to wait for a 30 ms read timeout).
+fn run_socket(id: u64, url: &str, rx: mpsc::Receiver<Outgoing>, mut poll: mio::Poll) -> String {
     use tungstenite::stream::MaybeTlsStream;
     use tungstenite::{Error, Message};
     let mut socket = match tungstenite::connect(url) {
         Ok((s, _)) => s,
         Err(e) => return format!("couldn't connect: {e}"),
     };
-    // Short reads, so messages to send go out promptly.
-    let timeout = Some(std::time::Duration::from_millis(30));
-    match socket.get_mut() {
-        MaybeTlsStream::Plain(s) => {
-            let _ = s.set_read_timeout(timeout);
-        }
-        MaybeTlsStream::Rustls(s) => {
-            let _ = s.get_mut().set_read_timeout(timeout);
-        }
-        _ => {}
+    let tcp = match socket.get_mut() {
+        MaybeTlsStream::Plain(s) => s,
+        MaybeTlsStream::Rustls(s) => s.get_mut(),
+        _ => return "couldn't connect: unknown stream".into(),
+    };
+    let _ = tcp.set_nodelay(true);
+    // A second handle on the same socket, to wait on. (Non-blocking mode
+    // belongs to the socket, so both handles are non-blocking.)
+    let mut watched = match tcp.try_clone().and_then(|c| {
+        c.set_nonblocking(true)?;
+        Ok(mio::net::TcpStream::from_std(c))
+    }) {
+        Ok(w) => w,
+        Err(e) => return format!("couldn't connect: {e}"),
+    };
+    let _ = tcp.set_nonblocking(true);
+    if let Err(e) = poll.registry().register(&mut watched, WS_STREAM, mio::Interest::READABLE) {
+        return format!("couldn't connect: {e}");
     }
+    fn waiting(e: &Error) -> bool {
+        matches!(e, Error::Io(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted))
+    }
+    // Closes the way it used to: blocking, so the close frame is written.
+    fn finish(socket: &mut tungstenite::WebSocket<MaybeTlsStream<std::net::TcpStream>>) -> String {
+        let tcp = match socket.get_mut() {
+            MaybeTlsStream::Plain(s) => Some(s),
+            MaybeTlsStream::Rustls(s) => Some(s.get_mut()),
+            _ => None,
+        };
+        if let Some(tcp) = tcp {
+            let _ = tcp.set_nonblocking(false);
+            let _ = tcp.set_write_timeout(Some(Duration::from_secs(5)));
+        }
+        let _ = socket.close(None);
+        let _ = socket.flush();
+        "closed".into()
+    }
+    let mut events = mio::Events::with_capacity(8);
     loop {
+        // Messages to send: queued in order, then written as far as the
+        // socket takes them (the rest stays queued until it's writable).
         loop {
-            match rx.try_recv() {
-                Ok(Outgoing::Text(t)) => {
-                    if let Err(e) = socket.send(Message::text(t)) {
-                        return format!("send failed: {e}");
-                    }
-                }
-                Ok(Outgoing::Bytes(b)) => {
-                    if let Err(e) = socket.send(Message::binary(b)) {
-                        return format!("send failed: {e}");
-                    }
-                }
-                Ok(Outgoing::Close) | Err(mpsc::TryRecvError::Disconnected) => {
-                    let _ = socket.close(None);
-                    let _ = socket.flush();
-                    return "closed".into();
-                }
+            let message = match rx.try_recv() {
+                Ok(Outgoing::Text(t)) => Message::text(t),
+                Ok(Outgoing::Bytes(b)) => Message::binary(b),
+                Ok(Outgoing::Close) | Err(mpsc::TryRecvError::Disconnected) => return finish(&mut socket),
                 Err(mpsc::TryRecvError::Empty) => break,
+            };
+            match socket.write(message) {
+                Ok(()) => {}
+                Err(e) if waiting(&e) => {}
+                Err(e) => return format!("send failed: {e}"),
             }
         }
-        match socket.read() {
-            Ok(Message::Text(t)) => post(Event::Message(id, t.to_string())),
-            Ok(Message::Binary(b)) => post(Event::Bytes(id, b.to_vec())),
-            Ok(Message::Close(frame)) => {
-                return frame.map_or("closed by the server".into(), |f| {
-                    if f.reason.is_empty() { "closed by the server".into() } else { f.reason.to_string() }
-                });
-            }
-            Ok(_) => {}
-            Err(Error::Io(e)) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+        let pending = match socket.flush() {
+            Ok(()) => false,
+            Err(e) if waiting(&e) => true,
             Err(Error::ConnectionClosed) | Err(Error::AlreadyClosed) => return "closed".into(),
-            Err(e) => return format!("connection lost: {e}"),
+            Err(e) => return format!("send failed: {e}"),
+        };
+        // Everything that has arrived.
+        loop {
+            match socket.read() {
+                Ok(Message::Text(t)) => post(Event::Message(id, t.to_string())),
+                Ok(Message::Binary(b)) => post(Event::Bytes(id, b.to_vec())),
+                Ok(Message::Close(frame)) => {
+                    return frame.map_or("closed by the server".into(), |f| {
+                        if f.reason.is_empty() { "closed by the server".into() } else { f.reason.to_string() }
+                    });
+                }
+                Ok(_) => {}
+                Err(e) if waiting(&e) => break,
+                Err(Error::ConnectionClosed) | Err(Error::AlreadyClosed) => return "closed".into(),
+                Err(e) => return format!("connection lost: {e}"),
+            }
+        }
+        // Wait to be readable, or writable while there's more to write. The
+        // reads and writes above don't go through `watched`, so it's armed
+        // again here each time (mio on Windows needs that; elsewhere it's
+        // cheap, and with nothing left to read it doesn't fire at once).
+        let interest = if pending { mio::Interest::READABLE | mio::Interest::WRITABLE } else { mio::Interest::READABLE };
+        if let Err(e) = poll.registry().reregister(&mut watched, WS_STREAM, interest) {
+            return format!("connection lost: {e}");
+        }
+        // (The timeout is only a safety net: every change wakes the poll.)
+        if let Err(e) = poll.poll(&mut events, Some(Duration::from_millis(500))) {
+            if e.kind() != std::io::ErrorKind::Interrupted {
+                return format!("connection lost: {e}");
+            }
         }
     }
 }
@@ -752,7 +827,7 @@ pub unsafe extern "C" fn tsl_send_web_socket(id: i64, text: *const Str) -> u8 {
     if let Some(open) = super::sockets::ws_send(id as u64, false, text.as_bytes()) {
         return open as u8;
     }
-    SOCKETS.with(|s| s.borrow().get(&(id as u64)).is_some_and(|socket| socket.send.send(Outgoing::Text(text)).is_ok())) as u8
+    SOCKETS.with(|s| s.borrow().get(&(id as u64)).is_some_and(|socket| socket.queue(Outgoing::Text(text)))) as u8
 }
 
 /// `sendWebSocketData(id, data:)`: a binary message; false if it isn't open.
@@ -762,7 +837,7 @@ pub unsafe extern "C" fn tsl_send_web_socket_data(id: i64, data: *const Str) -> 
     if let Some(open) = super::sockets::ws_send(id as u64, true, &bytes) {
         return open as u8;
     }
-    SOCKETS.with(|s| s.borrow().get(&(id as u64)).is_some_and(|socket| socket.send.send(Outgoing::Bytes(bytes)).is_ok())) as u8
+    SOCKETS.with(|s| s.borrow().get(&(id as u64)).is_some_and(|socket| socket.queue(Outgoing::Bytes(bytes)))) as u8
 }
 
 /// `closeWebSocket(id)`.
@@ -773,7 +848,7 @@ pub extern "C" fn tsl_close_web_socket(id: i64) {
     }
     SOCKETS.with(|s| {
         if let Some(socket) = s.borrow().get(&(id as u64)) {
-            let _ = socket.send.send(Outgoing::Close);
+            let _ = socket.queue(Outgoing::Close);
         }
     });
 }

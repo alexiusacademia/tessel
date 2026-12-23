@@ -1,0 +1,65 @@
+// Regression test for issue #102: an openWebSocket client's sends go out at
+// once, not on the next incoming message or a ~30 ms tick. Also checks that
+// a burst keeps its order and that a large message echoes whole.
+// Alexius Academia, 2026-12-23
+
+fn main() {
+    var srv = -1
+    srv = serveHTTP(port: 0) { r in
+        var me = -1
+        me = acceptWebSocket(r.id, onMessage: { t in sendWebSocket(me, text: t) }, onData: { d in sendWebSocketData(me, data: d) }) { _ in }
+    }
+    let rounds = 20
+    var n = 0
+    var t0 = now()
+    var burst: [String] = []
+    var ws = -1
+    ws = openWebSocket(url: "ws://127.0.0.1:{tcpPort(srv)}/x", onMessage: { t in
+        burst.append(t)
+        if burst.count == 50 {
+            var inOrder = true
+            for (i, t) in burst.enumerated() {
+                if t != "m{i}" {
+                    inOrder = false
+                }
+            }
+            print("burst of 50 in order: {inOrder}")
+            var big: [Int] = []
+            for i in 0..1000000 {
+                big.append(i % 251)
+            }
+            sendWebSocketData(ws, data: Data(bytes: big))
+        }
+    }, onData: { d in
+        if n < rounds {
+            n += 1
+            if n < rounds {
+                sendWebSocketData(ws, data: Data(bytes: [1, 2, 3]))
+            } else {
+                let average = (now() - t0) * 1000 / Float(rounds)
+                if average < 10 {
+                    print("{rounds} round trips: fast")
+                } else {
+                    print("{rounds} round trips: slow ({average.formatted(decimals: 1)} ms each)")
+                }
+                for i in 0..50 {
+                    sendWebSocket(ws, text: "m{i}")
+                }
+            }
+        } else {
+            var whole = d.count == 1000000
+            let bytes = d.bytes
+            for i in 0..bytes.count {
+                if bytes[i] != i % 251 {
+                    whole = false
+                }
+            }
+            print("large message echoed whole: {whole}")
+            closeWebSocket(ws)
+        }
+    }) { reason in
+        print("client closed: {reason}")
+        stopHTTP(srv)
+    }
+    sendWebSocketData(ws, data: Data(bytes: [1, 2, 3]))
+}
