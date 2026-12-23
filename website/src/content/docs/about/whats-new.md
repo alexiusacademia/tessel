@@ -11,6 +11,19 @@ Tessel's first releases came quickly, several on some days, so each day's
 are listed together under its last version. See
 [How Tessel is made](/about/roadmap/#how-tessel-is-made).
 
+## 0.28.1
+
+*December 23, 2026*
+
+**Fixed:**
+
+- **WebSocket clients send at once:** a message given to
+  `sendWebSocket` or `sendWebSocketData` on an `openWebSocket` client
+  (`ws://` and `wss://`) waited for a message to arrive on that socket or
+  for a ~30 ms tick before it went out, so every small request and answer
+  took about 30 ms longer. It is now written at once: a round trip on the
+  same machine went from 31 ms to 0.1 ms. ([#102](https://github.com/alexiusacademia/tessel/issues/102))
+
 ## 0.28.0
 
 *December 21, 2026*

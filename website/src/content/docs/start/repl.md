@@ -13,7 +13,7 @@ tessel repl
 ```
 
 ```text
-Tessel 0.28.0 (:help for help, :quit to leave)
+Tessel 0.28.1 (:help for help, :quit to leave)
 >
 ```
 
